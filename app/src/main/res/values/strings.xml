@@ -22,4 +22,5 @@
     <string name="library_title">Your Collection</string>
     <string name="library_empty_title">Nothing saved yet</string>
     <string name="library_empty_subtitle">Favorites and playlists will appear here in upcoming phases</string>
+    <string name="radio_autoplay_title">Autoplay radio ♡</string>
 </resources>

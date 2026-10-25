@@ -13,9 +13,11 @@ import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.sonny.heartymusic.R
 import com.sonny.heartymusic.data.model.Song
 import com.sonny.heartymusic.data.repository.LibraryRepository
 import com.sonny.heartymusic.data.repository.MusicRepository
+import com.sonny.heartymusic.data.repository.RadioDiversifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +41,7 @@ private const val RADIO_BATCH = 15
 
 /** Remember the last N played ids so autoplay doesn't serve the same songs again. */
 private const val RECENT_LIMIT = 40
+private const val RECENT_ARTIST_LIMIT = 8
 
 /** Autoplay only picks real songs: skips Shorts, live streams (0s) and 1-hour compilations. */
 private val PLAYABLE_SECONDS = 60L..720L
@@ -117,6 +120,7 @@ class MusicPlayerManager(
 
     private var refillJob: Job? = null
     private val recentIds = ArrayDeque<String>()
+    private val recentArtistKeys = ArrayDeque<String>()
     private var lastCountedKey = -1L
 
     /** Seeded with the clock so keys restored from a still-running service can't collide. */
@@ -280,7 +284,7 @@ class MusicPlayerManager(
             it.copy(
                 currentSong = song,
                 sourceTitle = sourceTitle
-                    ?: if (isSingleSeed && _isAutoplay.value) "${song.artist} Radio ♡" else null,
+                    ?: if (isSingleSeed && _isAutoplay.value) context.getString(R.string.radio_autoplay_title) else null,
                 isLoading = true,
                 error = null,
                 currentPositionMs = 0L,
@@ -463,7 +467,7 @@ class MusicPlayerManager(
     private suspend fun appendRadio(seed: Song) {
         val repo = musicRepository ?: return
         val known = knownIds()
-        val fresh = repo.getRadio(seed).getOrNull().orEmpty()
+        val fresh = repo.getRadio(seed, recentArtistKeys.toSet()).getOrNull().orEmpty()
             .asSequence()
             .filter { it.durationSeconds in PLAYABLE_SECONDS }
             .distinctBy { it.id }
@@ -525,6 +529,13 @@ class MusicPlayerManager(
         recentIds.remove(entry.song.id)
         recentIds.addLast(entry.song.id)
         while (recentIds.size > RECENT_LIMIT) recentIds.removeFirst()
+
+        val artistKey = RadioDiversifier.artistKey(entry.song.artist)
+        if (artistKey.isNotBlank()) {
+            recentArtistKeys.remove(artistKey)
+            recentArtistKeys.addLast(artistKey)
+            while (recentArtistKeys.size > RECENT_ARTIST_LIMIT) recentArtistKeys.removeFirst()
+        }
 
         scope.launch {
             try {

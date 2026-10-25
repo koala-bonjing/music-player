@@ -1,5 +1,6 @@
 package com.sonny.heartymusic.data.repository
 
+import android.util.Log
 import com.sonny.heartymusic.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,19 +22,67 @@ class MusicRepository {
     }
 
     /**
-     * "Radio" for a song = YouTube's own auto-generated mix (list=RD<videoId>).
-     * It picks songs by listening patterns, so it's far better than guessing a genre from keywords.
+     * "Radio" for a song = multi-source candidate gathering (YTM mix, related videos, plain mix)
+     * filtered through [RadioDiversifier] to ensure artist and title diversity.
      */
-    suspend fun getRadio(seed: Song): Result<List<Song>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "https://www.youtube.com/watch?v=${seed.id}&list=RD${seed.id}"
-            PlaylistInfo.getInfo(ServiceList.YouTube, url)
+    suspend fun getRadio(
+        seed: Song,
+        avoidArtists: Set<String> = emptySet()
+    ): Result<List<Song>> = withContext(Dispatchers.IO) {
+        val ytmCandidates = runCatchingWithRetry {
+            val ytmUrl = "https://www.youtube.com/watch?v=${seed.id}&list=RDAMVM${seed.id}"
+            PlaylistInfo.getInfo(ServiceList.YouTube, ytmUrl)
                 .relatedItems
                 .filterIsInstance<StreamInfoItem>()
                 .map { it.toSong() }
-        }.recoverCatching {
-            // Mix unavailable: fall back to a plain artist search
-            searchSongs("${seed.artist} songs").getOrThrow()
+        }.getOrDefault(emptyList())
+
+        val relatedCandidates = runCatchingWithRetry {
+            val watchUrl = "https://www.youtube.com/watch?v=${seed.id}"
+            val streamExtractor = ServiceList.YouTube.getStreamExtractor(watchUrl)
+            streamExtractor.fetchPage()
+            streamExtractor.relatedItems?.items
+                ?.filterIsInstance<StreamInfoItem>()
+                ?.map { it.toSong() }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+
+        val plainCandidates = runCatchingWithRetry {
+            val plainUrl = "https://www.youtube.com/watch?v=${seed.id}&list=RD${seed.id}"
+            PlaylistInfo.getInfo(ServiceList.YouTube, plainUrl)
+                .relatedItems
+                .filterIsInstance<StreamInfoItem>()
+                .map { it.toSong() }
+        }.getOrDefault(emptyList())
+
+        Log.d(
+            "Radio",
+            "Sources for '${seed.title}' - YTM: ${ytmCandidates.size}, Related: ${relatedCandidates.size}, Plain: ${plainCandidates.size}"
+        )
+
+        val merged = ytmCandidates + relatedCandidates + plainCandidates
+        if (merged.isNotEmpty()) {
+            val diversified = RadioDiversifier.diversify(
+                candidates = merged,
+                seedArtist = seed.artist,
+                avoidArtists = avoidArtists,
+                limit = 25
+            )
+            if (diversified.isNotEmpty()) {
+                return@withContext Result.success(diversified)
+            }
+        }
+
+        // All sources empty or yielded no diverse candidates: fall back to a title-based search
+        runCatching {
+            val fallbackCandidates = searchSongs("songs like ${seed.title}").getOrThrow()
+            Log.d("Radio", "Fallback search for '${seed.title}': count=${fallbackCandidates.size}")
+            RadioDiversifier.diversify(
+                candidates = fallbackCandidates,
+                seedArtist = seed.artist,
+                avoidArtists = avoidArtists,
+                limit = 25
+            )
         }
     }
 
