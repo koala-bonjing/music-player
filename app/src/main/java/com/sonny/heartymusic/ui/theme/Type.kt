@@ -16,49 +16,86 @@ private val fontProvider = GoogleFont.Provider(
 )
 
 private val heartyFont = GoogleFont("Plus Jakarta Sans")
+private val heartyBodyFont = GoogleFont("Instrument Sans")
+private val heartyMonoFont = GoogleFont("Source Code Pro")
 
 val HeartyFontFamily = FontFamily(
-    Font(googleFont = heartyFont, fontProvider = fontProvider, weight = FontWeight.Normal),
     Font(googleFont = heartyFont, fontProvider = fontProvider, weight = FontWeight.Medium),
     Font(googleFont = heartyFont, fontProvider = fontProvider, weight = FontWeight.SemiBold),
     Font(googleFont = heartyFont, fontProvider = fontProvider, weight = FontWeight.Bold)
 )
 
+val HeartyBodyFontFamily = FontFamily(
+    Font(googleFont = heartyBodyFont, fontProvider = fontProvider, weight = FontWeight.Normal),
+    Font(googleFont = heartyBodyFont, fontProvider = fontProvider, weight = FontWeight.Medium),
+    Font(googleFont = heartyBodyFont, fontProvider = fontProvider, weight = FontWeight.SemiBold)
+)
+
+val HeartyMonoFontFamily = FontFamily(
+    Font(googleFont = heartyMonoFont, fontProvider = fontProvider, weight = FontWeight.Medium)
+)
+
+val HeartyMonoStyle = TextStyle(
+    fontFamily = HeartyMonoFontFamily,
+    fontWeight = FontWeight.Medium,
+    fontSize = 12.sp,
+    lineHeight = 16.sp,
+    letterSpacing = 0.sp,
+    fontFeatureSettings = "tnum",
+    color = HeartyTextMuted
+)
+
 val HeartyTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = HeartyFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.5).sp,
+        color = HeartyText
+    ),
     headlineLarge = TextStyle(
         fontFamily = HeartyFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 30.sp,
-        lineHeight = 35.sp,
-        letterSpacing = (-0.6).sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.4).sp,
         color = HeartyText
     ),
     headlineMedium = TextStyle(
         fontFamily = HeartyFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 29.sp,
-        letterSpacing = (-0.4).sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp,
+        color = HeartyText
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = HeartyFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.2).sp,
         color = HeartyText
     ),
     titleLarge = TextStyle(
         fontFamily = HeartyFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
-        lineHeight = 25.sp,
+        lineHeight = 26.sp,
         letterSpacing = (-0.25).sp,
         color = HeartyText
     ),
     titleMedium = TextStyle(
-        fontFamily = HeartyFontFamily,
+        fontFamily = HeartyBodyFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        lineHeight = 21.sp,
+        lineHeight = 22.sp,
         letterSpacing = (-0.1).sp,
         color = HeartyText
     ),
     titleSmall = TextStyle(
-        fontFamily = HeartyFontFamily,
+        fontFamily = HeartyBodyFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 19.sp,
@@ -66,51 +103,51 @@ val HeartyTypography = Typography(
         color = HeartyText
     ),
     bodyLarge = TextStyle(
-        fontFamily = HeartyFontFamily,
+        fontFamily = HeartyBodyFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
-        lineHeight = 21.sp,
+        lineHeight = 22.sp,
         letterSpacing = 0.sp,
         color = HeartyText
     ),
     bodyMedium = TextStyle(
-        fontFamily = HeartyFontFamily,
+        fontFamily = HeartyBodyFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 19.sp,
-        letterSpacing = 0.05.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.sp,
         color = HeartyTextMuted
     ),
     bodySmall = TextStyle(
-        fontFamily = HeartyFontFamily,
+        fontFamily = HeartyBodyFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.15.sp,
+        letterSpacing = 0.1.sp,
         color = HeartyTextMuted
     ),
     labelLarge = TextStyle(
-        fontFamily = HeartyFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.1.sp,
+        fontFamily = HeartyBodyFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.sp,
         color = HeartyText
     ),
     labelMedium = TextStyle(
-        fontFamily = HeartyFontFamily,
+        fontFamily = HeartyBodyFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 15.sp,
-        letterSpacing = 0.25.sp,
+        letterSpacing = 0.1.sp,
         color = HeartyTextMuted
     ),
     labelSmall = TextStyle(
-        fontFamily = HeartyFontFamily,
+        fontFamily = HeartyBodyFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.4.sp,
+        letterSpacing = 0.1.sp,
         color = HeartyTextMuted
     )
 )

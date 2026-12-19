@@ -411,6 +411,27 @@ class MusicPlayerManager(
         if (index > target && index < c.mediaItemCount) c.moveMediaItem(index, target)
     }
 
+    /** Insert a song right after the current track, or start playing if the queue is empty. */
+    fun playNext(song: Song) {
+        val c = mediaController
+        if (c == null || c.mediaItemCount == 0) {
+            play(song)
+            return
+        }
+        val target = (c.currentMediaItemIndex + 1).coerceIn(0, c.mediaItemCount)
+        c.addMediaItem(target, QueueEntry(nextKey(), song).toMediaItem())
+    }
+
+    /** Append a song to the end of the queue, or start playing if the queue is empty. */
+    fun addToQueue(song: Song) {
+        val c = mediaController
+        if (c == null || c.mediaItemCount == 0) {
+            play(song)
+            return
+        }
+        c.addMediaItem(QueueEntry(nextKey(), song).toMediaItem())
+    }
+
     /** Keeps only the current song. */
     fun clearQueue() {
         val c = mediaController ?: return

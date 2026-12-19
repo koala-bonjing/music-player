@@ -99,25 +99,6 @@ class HeartyMediaService : MediaSessionService() {
     }
 
     private inner class HeartyMediaSessionCallback : MediaSession.Callback {
-        override fun onConnect(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo
-        ): MediaSession.ConnectionResult {
-            val defaultResult = super.onConnect(session, controller)
-            if (session.isMediaNotificationController(controller) || controller.packageName != packageName) {
-                val compactPlayerCommands = defaultResult.availablePlayerCommands.buildUpon()
-                    .remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
-                    .remove(Player.COMMAND_SEEK_BACK)
-                    .remove(Player.COMMAND_SEEK_FORWARD)
-                    .build()
-                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                    .setAvailableSessionCommands(defaultResult.availableSessionCommands)
-                    .setAvailablePlayerCommands(compactPlayerCommands)
-                    .build()
-            }
-            return defaultResult
-        }
-
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,

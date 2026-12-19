@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,12 +31,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.NorthWest
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,14 +60,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.sonny.heartymusic.R
 import com.sonny.heartymusic.data.model.Song
 import com.sonny.heartymusic.ui.components.BrowseGenres
 import com.sonny.heartymusic.ui.components.GenreTile
@@ -69,6 +81,7 @@ import com.sonny.heartymusic.ui.theme.HeartyAccent
 import com.sonny.heartymusic.ui.theme.HeartyBg
 import com.sonny.heartymusic.ui.theme.HeartyHighlight
 import com.sonny.heartymusic.ui.theme.HeartyOnAccent
+import com.sonny.heartymusic.ui.theme.HeartyOutline
 import com.sonny.heartymusic.ui.theme.HeartySurface
 import com.sonny.heartymusic.ui.theme.HeartySurfaceLow
 import com.sonny.heartymusic.ui.theme.HeartyText
@@ -92,15 +105,20 @@ fun SearchScreen(
 ) {
     val query by viewModel.query.collectAsState()
     val suggestions by viewModel.suggestions.collectAsState()
+    val musicPredictions by viewModel.musicPredictions.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
     val playerState by viewModel.playerState.collectAsState()
     val focusManager = LocalFocusManager.current
 
-    val showSuggestions = query.isNotBlank() && suggestions.isNotEmpty()
+    val showSuggestions = (suggestions.isNotEmpty() || musicPredictions.isNotEmpty()) && query.isNotBlank()
     var latestSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var latestError by remember { mutableStateOf("") }
     var latestSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
-    if (suggestions.isNotEmpty()) latestSuggestions = suggestions
+    var latestMusicPredictions by remember { mutableStateOf<List<Song>>(emptyList()) }
+    if (showSuggestions) {
+        latestSuggestions = suggestions
+        latestMusicPredictions = musicPredictions
+    }
     (uiState as? SearchUiState.Success)?.let { latestSongs = it.songs }
     (uiState as? SearchUiState.Error)?.let { latestError = it.message }
 
@@ -119,12 +137,7 @@ fun SearchScreen(
             .padding(horizontal = 20.dp)
             .padding(top = 16.dp)
     ) {
-        Text(
-            text = "Search",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = HeartyText
-        )
+        SearchHeader()
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -152,12 +165,20 @@ fun SearchScreen(
             when (mode) {
                 SearchContentMode.Suggestions -> {
                     SearchSuggestionsList(
+                        query = query,
                         suggestions = if (showSuggestions) suggestions else latestSuggestions,
-                        bottomContentPadding = bottomContentPadding,
+                        musicPredictions = if (showSuggestions) musicPredictions else latestMusicPredictions,
                         onSelectSuggestion = { suggestion ->
                             focusManager.clearFocus()
                             viewModel.selectSuggestion(suggestion)
-                        }
+                        },
+                        onPlaySong = { song ->
+                            focusManager.clearFocus()
+                            viewModel.playSong(song)
+                        },
+                        onPlayNext = viewModel::playNext,
+                        onAddToQueue = viewModel::addToQueue,
+                        bottomContentPadding = bottomContentPadding
                     )
                 }
                 SearchContentMode.Idle -> {
@@ -193,6 +214,39 @@ fun SearchScreen(
 }
 
 @Composable
+private fun SearchHeader() {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.search_title),
+            style = MaterialTheme.typography.headlineLarge,
+            color = HeartyText,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(HeartySurface.copy(alpha = 0.8f))
+                .border(0.5.dp, HeartyOutline.copy(alpha = 0.6f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = stringResource(R.string.cd_account_profile),
+                tint = HeartyText,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun SearchInputBar(
     query: String,
     onQueryChange: (String) -> Unit,
@@ -206,18 +260,22 @@ private fun SearchInputBar(
         onValueChange = onQueryChange,
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp),
+            .height(52.dp)
+            .border(0.5.dp, HeartyOutline.copy(alpha = 0.5f), CircleShape),
+        textStyle = MaterialTheme.typography.bodyLarge,
         placeholder = {
             Text(
-                text = "Search songs or artists",
-                style = MaterialTheme.typography.bodyMedium,
-                color = HeartyTextMuted
+                text = stringResource(R.string.search_placeholder),
+                style = MaterialTheme.typography.bodyLarge,
+                color = HeartyTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         },
         leadingIcon = {
             Icon(
                 imageVector = Icons.Rounded.Search,
-                contentDescription = "Search",
+                contentDescription = stringResource(R.string.search_title),
                 tint = HeartyTextMuted,
                 modifier = Modifier.size(20.dp)
             )
@@ -230,8 +288,8 @@ private fun SearchInputBar(
             ) {
                 IconButton(onClick = onClear) {
                     Icon(
-                        imageVector = Icons.Rounded.Clear,
-                        contentDescription = "Clear search",
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_clear_search),
                         tint = HeartyTextMuted,
                         modifier = Modifier.size(18.dp)
                     )
@@ -257,19 +315,39 @@ private fun SearchInputBar(
 
 @Composable
 private fun SearchSuggestionsList(
+    query: String,
     suggestions: List<String>,
-    bottomContentPadding: Dp,
-    onSelectSuggestion: (String) -> Unit
+    musicPredictions: List<Song>,
+    onSelectSuggestion: (String) -> Unit,
+    onPlaySong: (Song) -> Unit,
+    onPlayNext: (Song) -> Unit,
+    onAddToQueue: (Song) -> Unit,
+    bottomContentPadding: Dp
 ) {
+    val textPredictions = remember(suggestions) { suggestions.take(3) }
+    val songPredictions = remember(musicPredictions) { musicPredictions.take(5) }
+    val trimmedQuery = remember(query) { query.trim() }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp + bottomContentPadding)
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + bottomContentPadding)
     ) {
-        itemsIndexed(suggestions) { _, item ->
+        itemsIndexed(
+            items = textPredictions,
+            key = { index, item -> "suggestion_${index}_$item" }
+        ) { index, suggestion ->
+            if (index > 0) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = HeartyOutline.copy(alpha = 0.3f)
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .applePressable(pressedScale = 0.98f, hapticOnClick = false) { onSelectSuggestion(item) }
+                    .applePressable(pressedScale = 0.98f, hapticOnClick = false) {
+                        onSelectSuggestion(suggestion)
+                    }
                     .padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -277,27 +355,185 @@ private fun SearchSuggestionsList(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = null,
                     tint = HeartyTextMuted,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Text(
-                    text = item,
+                    text = buildAnnotatedString {
+                        if (trimmedQuery.isNotEmpty() && suggestion.startsWith(trimmedQuery, ignoreCase = true)) {
+                            withStyle(SpanStyle(color = HeartyText)) {
+                                append(suggestion.substring(0, trimmedQuery.length))
+                            }
+                            withStyle(SpanStyle(color = HeartyTextMuted)) {
+                                append(suggestion.substring(trimmedQuery.length))
+                            }
+                        } else {
+                            withStyle(SpanStyle(color = HeartyText)) {
+                                append(suggestion)
+                            }
+                        }
+                    },
                     style = MaterialTheme.typography.bodyLarge,
-                    color = HeartyText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
 
+                Spacer(modifier = Modifier.width(8.dp))
+
                 Icon(
                     imageVector = Icons.Rounded.NorthWest,
-                    contentDescription = "Select suggestion",
+                    contentDescription = stringResource(R.string.cd_select_suggestion),
                     tint = HeartyTextMuted,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
+        }
+
+        if (songPredictions.isNotEmpty()) {
+            if (textPredictions.isNotEmpty()) {
+                item(key = "predictions_spacer") {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
+
+            itemsIndexed(
+                items = songPredictions,
+                key = { index, song -> "prediction_${song.id}_$index" }
+            ) { _, song ->
+                MusicPredictionRow(
+                    song = song,
+                    onPlaySong = { onPlaySong(song) },
+                    onPlayNext = { onPlayNext(song) },
+                    onAddToQueue = { onAddToQueue(song) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicPredictionRow(
+    song: Song,
+    onPlaySong: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val thumbShape = RoundedCornerShape(4.dp)
+    val metaText = formatSongMetaWithTnum(
+        fullText = stringResource(R.string.search_song_meta, song.artist, song.formattedDuration),
+        duration = song.formattedDuration
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .applePressable(pressedScale = 0.98f, hapticOnClick = true, onClick = onPlaySong)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AsyncImage(
+            model = song.thumbnailUrl,
+            contentDescription = song.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(thumbShape)
+                .background(HeartySurfaceLow)
+                .border(0.5.dp, HeartyOutline.copy(alpha = 0.4f), thumbShape)
+        )
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = HeartyText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = metaText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = HeartyTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Box {
+            IconButton(
+                onClick = { menuExpanded = true },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreHoriz,
+                    contentDescription = stringResource(R.string.cd_more_options, song.title),
+                    tint = HeartyTextMuted
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+                containerColor = HeartySurface
+            ) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.action_play_now),
+                            color = HeartyText
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onPlaySong()
+                    }
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.action_play_next),
+                            color = HeartyText
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onPlayNext()
+                    }
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.action_add_to_queue),
+                            color = HeartyText
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onAddToQueue()
+                    }
+                )
+            }
+        }
+    }
+}
+
+private fun formatSongMetaWithTnum(fullText: String, duration: String): AnnotatedString {
+    val durationStart = fullText.lastIndexOf(duration)
+    return buildAnnotatedString {
+        if (durationStart >= 0) {
+            append(fullText.substring(0, durationStart))
+            withStyle(SpanStyle(fontFeatureSettings = "tnum")) {
+                append(duration)
+            }
+            append(fullText.substring(durationStart + duration.length))
+        } else {
+            append(fullText)
         }
     }
 }
@@ -319,13 +555,13 @@ private fun SearchResultList(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "RESULTS",
+                text = stringResource(R.string.search_results_header),
                 style = MaterialTheme.typography.labelSmall,
                 letterSpacing = 1.sp,
                 color = HeartyTextMuted
             )
             Text(
-                text = "${songs.size} results",
+                text = stringResource(R.string.search_results_count, songs.size),
                 style = MaterialTheme.typography.labelSmall,
                 color = HeartyTextMuted
             )
@@ -386,7 +622,12 @@ private fun SongListItem(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "${song.artist} · ${song.formattedDuration}",
+                text = buildAnnotatedString {
+                    append("${song.artist} · ")
+                    withStyle(SpanStyle(fontFeatureSettings = "tnum")) {
+                        append(song.formattedDuration)
+                    }
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = HeartyTextMuted,
                 maxLines = 1,
@@ -398,7 +639,7 @@ private fun SongListItem(
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = Icons.Rounded.GraphicEq,
-                contentDescription = "Now playing",
+                contentDescription = stringResource(R.string.cd_now_playing),
                 tint = HeartyHighlight,
                 modifier = Modifier.size(20.dp)
             )
@@ -418,7 +659,7 @@ private fun SearchIdleView(
             .padding(bottom = 24.dp + bottomContentPadding)
     ) {
         Text(
-            text = "Browse",
+            text = stringResource(R.string.search_browse_header),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = HeartyText
@@ -463,7 +704,7 @@ private fun SearchLoadingView() {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Searching…",
+            text = stringResource(R.string.search_loading),
             style = MaterialTheme.typography.bodyMedium,
             color = HeartyTextMuted
         )
@@ -507,7 +748,7 @@ private fun SearchErrorView(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Retry",
+                text = stringResource(R.string.search_retry),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = HeartyOnAccent

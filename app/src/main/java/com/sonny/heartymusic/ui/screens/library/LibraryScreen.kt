@@ -36,10 +36,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -66,13 +68,16 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.sonny.heartymusic.R
 import com.sonny.heartymusic.data.local.entity.PlaylistEntity
 import com.sonny.heartymusic.data.model.Song
 import com.sonny.heartymusic.ui.theme.AppleMotion
@@ -80,7 +85,9 @@ import com.sonny.heartymusic.ui.theme.HeartyAccent
 import com.sonny.heartymusic.ui.theme.HeartyBg
 import com.sonny.heartymusic.ui.theme.HeartyError
 import com.sonny.heartymusic.ui.theme.HeartyOnAccent
+import com.sonny.heartymusic.ui.theme.HeartyOnPrimary
 import com.sonny.heartymusic.ui.theme.HeartyOutline
+import com.sonny.heartymusic.ui.theme.HeartyPrimary
 import com.sonny.heartymusic.ui.theme.HeartySurface
 import com.sonny.heartymusic.ui.theme.HeartySurfaceLow
 import com.sonny.heartymusic.ui.theme.HeartyText
@@ -175,31 +182,7 @@ fun LibraryScreen(
                 }
                 LibraryViewMode.Root -> {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Library",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = HeartyText,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .applePressable(pressedScale = 0.88f, hapticOnClick = true) { isCreatingPlaylist = true }
-                                    .clip(CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = "Create playlist",
-                                    tint = HeartyAccent
-                                )
-                            }
-                        }
+                        LibraryHeader()
 
                         Spacer(modifier = Modifier.height(16.dp))
 
@@ -217,20 +200,15 @@ fun LibraryScreen(
 
                             item {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = "Playlists",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = HeartyText
+                                PlaylistsSectionHeader(
+                                    onNewPlaylistClick = { isCreatingPlaylist = true }
                                 )
                             }
 
                             if (playlists.isEmpty()) {
                                 item {
-                                    Text(
-                                        text = "No playlists yet. Tap + to create one.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = HeartyTextMuted
+                                    EmptyPlaylistsCard(
+                                        onCreatePlaylistClick = { isCreatingPlaylist = true }
                                     )
                                 }
                             } else {
@@ -264,32 +242,181 @@ fun LibraryScreen(
 }
 
 @Composable
+private fun LibraryHeader() {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.library_title),
+            style = MaterialTheme.typography.headlineLarge,
+            color = HeartyText,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(HeartySurface.copy(alpha = 0.8f))
+                .border(0.5.dp, HeartyOutline.copy(alpha = 0.6f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = stringResource(R.string.cd_account_profile),
+                tint = HeartyText,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaylistsSectionHeader(
+    onNewPlaylistClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(R.string.library_playlists),
+            style = MaterialTheme.typography.headlineSmall,
+            color = HeartyText,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Row(
+            modifier = Modifier
+                .applePressable(
+                    pressedScale = 0.95f,
+                    hapticOnClick = true,
+                    onClick = onNewPlaylistClick
+                )
+                .clip(CircleShape)
+                .background(HeartySurface)
+                .border(0.5.dp, HeartyOutline.copy(alpha = 0.5f), CircleShape)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                tint = HeartyAccent,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = stringResource(R.string.library_new_playlist),
+                style = MaterialTheme.typography.labelLarge,
+                color = HeartyAccent
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyPlaylistsCard(
+    onCreatePlaylistClick: () -> Unit
+) {
+    val cardShape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(HeartySurfaceLow.copy(alpha = 0.6f))
+            .border(0.5.dp, HeartyOutline.copy(alpha = 0.3f), cardShape)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(HeartySurface),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                contentDescription = null,
+                tint = HeartyTextMuted,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Text(
+            text = stringResource(R.string.library_empty_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = HeartyText,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = stringResource(R.string.library_empty_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = HeartyTextMuted,
+            textAlign = TextAlign.Center
+        )
+        Box(
+            modifier = Modifier
+                .applePressable(
+                    pressedScale = 0.95f,
+                    hapticOnClick = true,
+                    onClick = onCreatePlaylistClick
+                )
+                .clip(CircleShape)
+                .background(HeartyPrimary)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(R.string.library_create_playlist),
+                style = MaterialTheme.typography.labelLarge,
+                color = HeartyOnPrimary
+            )
+        }
+    }
+}
+
+@Composable
+private fun songCountText(count: Int): String = if (count == 1) {
+    stringResource(R.string.library_song_singular, count)
+} else {
+    stringResource(R.string.library_song_plural, count)
+}
+
+@Composable
 private fun LikedSongsCard(
     count: Int,
     onClick: () -> Unit
 ) {
+    val cardShape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(80.dp)
             .applePressable(pressedScale = 0.97f, onClick = onClick)
-            .clip(MaterialTheme.shapes.medium)
-            .background(HeartySurface)
-            .padding(horizontal = 12.dp),
+            .clip(cardShape)
+            .background(HeartySurfaceLow)
+            .border(0.5.dp, HeartyOutline.copy(alpha = 0.4f), cardShape)
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(HeartyAccent),
+                .size(48.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(HeartyPrimary),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.Favorite,
-                contentDescription = "Liked Songs",
-                tint = HeartyOnAccent,
-                modifier = Modifier.size(26.dp)
+                contentDescription = stringResource(R.string.library_liked_songs),
+                tint = HeartyOnPrimary,
+                modifier = Modifier.size(24.dp)
             )
         }
 
@@ -297,17 +424,16 @@ private fun LikedSongsCard(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Liked Songs",
+                text = stringResource(R.string.library_liked_songs),
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
                 color = HeartyText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "$count ${if (count == 1) "song" else "songs"}",
-                style = MaterialTheme.typography.bodyMedium,
+                text = songCountText(count),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 color = HeartyTextMuted
             )
         }
@@ -326,19 +452,22 @@ private fun PlaylistItemRow(
     playlist: PlaylistEntity,
     onClick: () -> Unit
 ) {
+    val cardShape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .applePressable(pressedScale = 0.98f, onClick = onClick)
-            .clip(MaterialTheme.shapes.medium)
-            .padding(vertical = 4.dp),
+            .clip(cardShape)
+            .background(HeartySurfaceLow)
+            .border(0.5.dp, HeartyOutline.copy(alpha = 0.3f), cardShape)
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(HeartySurfaceLow),
+                .size(48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(HeartySurface),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -353,15 +482,14 @@ private fun PlaylistItemRow(
             Text(
                 text = playlist.title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
                 color = HeartyText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "${playlist.songCount} ${if (playlist.songCount == 1) "song" else "songs"}",
-                style = MaterialTheme.typography.bodyMedium,
+                text = songCountText(playlist.songCount),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 color = HeartyTextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -398,7 +526,7 @@ private fun LikedSongsDetailView(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.cd_back),
                     tint = HeartyText
                 )
             }
@@ -407,20 +535,20 @@ private fun LikedSongsDetailView(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(HeartyAccent),
+                    .background(HeartyPrimary),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Favorite,
                     contentDescription = null,
-                    tint = HeartyOnAccent,
+                    tint = HeartyOnPrimary,
                     modifier = Modifier.size(20.dp)
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Liked Songs",
+                    text = stringResource(R.string.library_liked_songs),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = HeartyText,
@@ -428,8 +556,8 @@ private fun LikedSongsDetailView(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${favorites.size} ${if (favorites.size == 1) "song" else "songs"}",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = songCountText(favorites.size),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = HeartyTextMuted
                 )
             }
@@ -439,7 +567,7 @@ private fun LikedSongsDetailView(
 
         if (favorites.isEmpty()) {
             Text(
-                text = "No liked songs yet. Tap the heart on any song to save it.",
+                text = stringResource(R.string.library_liked_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = HeartyTextMuted,
                 modifier = Modifier.padding(top = 12.dp)
@@ -480,7 +608,7 @@ private fun PlaylistDetailView(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.cd_back),
                     tint = HeartyText
                 )
             }
@@ -508,8 +636,8 @@ private fun PlaylistDetailView(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${songs.size} ${if (songs.size == 1) "song" else "songs"}",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = songCountText(songs.size),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = HeartyTextMuted
                 )
             }
@@ -519,7 +647,7 @@ private fun PlaylistDetailView(
 
         if (songs.isEmpty()) {
             Text(
-                text = "No songs in this playlist yet. Add songs from the player.",
+                text = stringResource(R.string.library_playlist_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = HeartyTextMuted,
                 modifier = Modifier.padding(top = 12.dp)
@@ -557,7 +685,7 @@ private fun SwipeToRevealDeleteRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
     ) {
         Box(
             modifier = Modifier
@@ -574,8 +702,8 @@ private fun SwipeToRevealDeleteRow(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Delete,
-                contentDescription = "Delete",
-                tint = HeartyText
+                contentDescription = stringResource(R.string.library_delete),
+                tint = HeartyOnAccent
             )
         }
 
@@ -687,7 +815,7 @@ private fun LibrarySongRow(
 
         Icon(
             imageVector = Icons.Rounded.PlayArrow,
-            contentDescription = "Play",
+            contentDescription = stringResource(R.string.cd_play),
             tint = HeartyTextMuted,
             modifier = Modifier.size(20.dp)
         )
@@ -708,7 +836,7 @@ private fun CreatePlaylistDialog(
         shape = RoundedCornerShape(24.dp),
         title = {
             Text(
-                text = "New playlist",
+                text = stringResource(R.string.playlist_new),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = HeartyText
@@ -751,7 +879,7 @@ private fun CreatePlaylistDialog(
                     onValueChange = { title = it },
                     placeholder = {
                         Text(
-                            text = "Playlist name",
+                            text = stringResource(R.string.playlist_name_hint),
                             style = MaterialTheme.typography.bodyMedium,
                             color = HeartyTextMuted
                         )
@@ -781,7 +909,7 @@ private fun CreatePlaylistDialog(
                 enabled = title.isNotBlank()
             ) {
                 Text(
-                    text = "Create",
+                    text = stringResource(R.string.playlist_create),
                     color = if (title.isNotBlank()) HeartyAccent else HeartyTextMuted,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -790,7 +918,7 @@ private fun CreatePlaylistDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(R.string.playlist_cancel),
                     color = HeartyTextMuted
                 )
             }

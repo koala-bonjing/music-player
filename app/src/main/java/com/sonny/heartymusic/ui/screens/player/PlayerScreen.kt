@@ -1,5 +1,6 @@
 package com.sonny.heartymusic.ui.screens.player
 
+import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -14,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,11 +43,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -53,6 +56,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -71,18 +76,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.sonny.heartymusic.R
 import com.sonny.heartymusic.data.local.entity.PlaylistEntity
 import com.sonny.heartymusic.data.model.Song
 import com.sonny.heartymusic.data.repository.LyricLine
@@ -95,9 +101,11 @@ import com.sonny.heartymusic.ui.theme.FluidSheetContainer
 import com.sonny.heartymusic.ui.theme.HeartyAccent
 import com.sonny.heartymusic.ui.theme.HeartyBg
 import com.sonny.heartymusic.ui.theme.HeartyHighlight
+import com.sonny.heartymusic.ui.theme.HeartyMonoStyle
 import com.sonny.heartymusic.ui.theme.HeartyOnAccent
 import com.sonny.heartymusic.ui.theme.HeartyOutline
 import com.sonny.heartymusic.ui.theme.HeartySurface
+import com.sonny.heartymusic.ui.theme.HeartySurfaceHighest
 import com.sonny.heartymusic.ui.theme.HeartySurfaceLow
 import com.sonny.heartymusic.ui.theme.HeartyText
 import com.sonny.heartymusic.ui.theme.HeartyTextMuted
@@ -146,6 +154,7 @@ fun PlayerScreen(
     var isLyricsExpanded by remember { mutableStateOf(false) }
     var isQueueExpanded by remember { mutableStateOf(false) }
     var showAddToPlaylistDialog by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
 
     var lyrics by remember { mutableStateOf<List<LyricLine>>(emptyList()) }
     var isLoadingLyrics by remember { mutableStateOf(false) }
@@ -161,6 +170,11 @@ fun PlayerScreen(
     var sliderPosition by remember { mutableFloatStateOf(0f) }
     var isDraggingSlider by remember { mutableStateOf(false) }
     var pendingSeekMs by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(song.id) {
+        pendingSeekMs = null
+        isDraggingSlider = false
+    }
 
     val durationMs = if (playerState.durationMs > 0) playerState.durationMs else (song.durationSeconds * 1000L).coerceAtLeast(1L)
 
@@ -185,8 +199,6 @@ fun PlayerScreen(
         if (lyrics.isEmpty()) -1 else lyrics.indexOfLast { it.timeMs <= syncedPositionMs }
     }
 
-    val backgroundBrush = Brush.verticalGradient(listOf(HeartySurface, HeartyBg))
-
     val artScale by animateFloatAsState(
         targetValue = if (playerState.isPlaying || reducedMotion) 1f else 0.92f,
         animationSpec = AppleMotion.SmoothSpringFloat,
@@ -205,7 +217,7 @@ fun PlayerScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(backgroundBrush)
+                .background(HeartyBg)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .then(nestedScrollConnection?.let { Modifier.nestedScroll(it) } ?: Modifier)
@@ -224,62 +236,60 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .applePressable(pressedScale = 0.88f, hapticOnClick = false, onClick = onDismiss),
-                    contentAlignment = Alignment.Center
+                FrostedIconPill(
+                    onClick = onDismiss,
+                    hapticOnClick = false
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Minimize",
+                        contentDescription = stringResource(R.string.cd_minimize_player),
                         tint = HeartyText,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
 
                 val sourceTitle = playerState.sourceTitle
                 Column(
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "PLAYING FROM",
+                        text = stringResource(R.string.player_now_playing_label),
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 1.sp,
                         color = HeartyTextMuted
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (!sourceTitle.isNullOrBlank()) sourceTitle else "Spotibai",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = HeartyText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (!sourceTitle.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = sourceTitle,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = HeartyText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .applePressable(pressedScale = 0.88f, hapticOnClick = false) {
-                            showAddToPlaylistDialog = true
-                        },
-                    contentAlignment = Alignment.Center
+                FrostedIconPill(
+                    onClick = { showAddToPlaylistDialog = true },
+                    hapticOnClick = false
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                        contentDescription = "Add to playlist",
+                        contentDescription = stringResource(R.string.cd_add_to_playlist),
                         tint = HeartyText,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // 2. Artwork
+            // 2. Hero Artwork
+            val artworkShape = RoundedCornerShape(20.dp)
             AsyncImage(
                 model = song.thumbnailUrl,
                 contentDescription = song.title,
@@ -291,13 +301,14 @@ fun PlayerScreen(
                         scaleX = artScale
                         scaleY = artScale
                     }
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(artworkShape)
+                    .border(0.5.dp, HeartyOutline.copy(alpha = 0.4f), artworkShape)
                     .background(HeartySurfaceLow)
             )
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // 3. Title Row
+            // 3. Track Title, Artist & Right Actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -306,8 +317,7 @@ fun PlayerScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = song.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineSmall,
                         color = HeartyText,
                         maxLines = 1,
                         modifier = Modifier.basicMarquee()
@@ -324,32 +334,94 @@ fun PlayerScreen(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .applePressable(pressedScale = 0.88f, hapticOnClick = true) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FrostedIconPill(
+                        onClick = {
                             val willBeFavorited = !isFavorited
                             onToggleFavorite(song)
                             Toast.makeText(
                                 context,
-                                if (willBeFavorited) "Added to Liked Songs" else "Removed from Liked Songs",
+                                context.getString(
+                                    if (willBeFavorited) R.string.player_added_liked else R.string.player_removed_liked
+                                ),
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isFavorited) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = if (isFavorited) HeartyAccent else HeartyTextMuted,
-                        modifier = Modifier.size(26.dp)
-                    )
+                        hapticOnClick = true
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorited) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = stringResource(R.string.cd_favorite),
+                            tint = if (isFavorited) HeartyAccent else HeartyText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Box {
+                        FrostedIconPill(
+                            onClick = { showMoreMenu = true },
+                            hapticOnClick = false
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreHoriz,
+                                contentDescription = stringResource(R.string.cd_more_options_player),
+                                tint = HeartyText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = showMoreMenu,
+                            onDismissRequest = { showMoreMenu = false },
+                            containerColor = HeartySurface
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.player_menu_add_to_playlist),
+                                        color = HeartyText
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showAddToPlaylistDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.player_menu_share_track),
+                                        color = HeartyText
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    shareTrack(context, song)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.player_menu_open_queue),
+                                        color = HeartyText
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    isQueueExpanded = true
+                                }
+                            )
+                        }
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 4. Scrubber
+            // 4. Apple Scrubber
             Column(modifier = Modifier.fillMaxWidth()) {
                 val progressFraction = if (durationMs > 0) {
                     (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
@@ -368,9 +440,9 @@ fun PlayerScreen(
                         onSeekTo(targetMs)
                     },
                     colors = SliderDefaults.colors(
-                        thumbColor = HeartyHighlight,
-                        activeTrackColor = HeartyAccent,
-                        inactiveTrackColor = HeartyOutline
+                        thumbColor = HeartyText,
+                        activeTrackColor = HeartyText,
+                        inactiveTrackColor = HeartySurfaceHighest
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -381,20 +453,18 @@ fun PlayerScreen(
                 ) {
                     Text(
                         text = formatMs(currentPositionMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HeartyTextMuted
+                        style = HeartyMonoStyle
                     )
                     Text(
                         text = "-${formatMs((durationMs - currentPositionMs).coerceAtLeast(0L))}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HeartyTextMuted
+                        style = HeartyMonoStyle
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 5. Transport
+            // 5. Transport Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -402,15 +472,15 @@ fun PlayerScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .applePressable(pressedScale = 0.88f, hapticOnClick = true, onClick = onToggleShuffle),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             imageVector = Icons.Rounded.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = if (isShuffleActive) HeartyHighlight else HeartyTextMuted,
+                            contentDescription = stringResource(R.string.cd_shuffle),
+                            tint = if (isShuffleActive) HeartyAccent else HeartyTextMuted,
                             modifier = Modifier.size(22.dp)
                         )
                         if (isShuffleActive) {
@@ -419,7 +489,7 @@ fun PlayerScreen(
                                 modifier = Modifier
                                     .size(4.dp)
                                     .clip(CircleShape)
-                                    .background(HeartyHighlight)
+                                    .background(HeartyAccent)
                             )
                         }
                     }
@@ -433,7 +503,7 @@ fun PlayerScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Previous",
+                        contentDescription = stringResource(R.string.cd_previous),
                         tint = HeartyText,
                         modifier = Modifier.size(32.dp)
                     )
@@ -441,7 +511,7 @@ fun PlayerScreen(
 
                 Box(
                     modifier = Modifier
-                        .size(72.dp)
+                        .size(64.dp)
                         .applePressable(
                             enabled = !playerState.isLoading,
                             pressedScale = 0.91f,
@@ -449,21 +519,23 @@ fun PlayerScreen(
                             onClick = onTogglePlayPause
                         )
                         .clip(CircleShape)
-                        .background(HeartyAccent),
+                        .background(HeartyText),
                     contentAlignment = Alignment.Center
                 ) {
                     if (playerState.isLoading) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(30.dp),
-                            color = HeartyOnAccent,
+                            modifier = Modifier.size(28.dp),
+                            color = HeartyBg,
                             strokeWidth = 2.5.dp
                         )
                     } else {
                         Icon(
                             imageVector = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (playerState.isPlaying) "Pause" else "Play",
-                            tint = HeartyOnAccent,
-                            modifier = Modifier.size(36.dp)
+                            contentDescription = stringResource(
+                                if (playerState.isPlaying) R.string.btn_pause else R.string.btn_play
+                            ),
+                            tint = HeartyBg,
+                            modifier = Modifier.size(34.dp)
                         )
                     }
                 }
@@ -476,7 +548,7 @@ fun PlayerScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next",
+                        contentDescription = stringResource(R.string.cd_next),
                         tint = HeartyText,
                         modifier = Modifier.size(32.dp)
                     )
@@ -484,15 +556,15 @@ fun PlayerScreen(
 
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .applePressable(pressedScale = 0.88f, hapticOnClick = true, onClick = onToggleRepeat),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             imageVector = Icons.Rounded.Repeat,
-                            contentDescription = "Repeat",
-                            tint = if (isRepeatActive) HeartyHighlight else HeartyTextMuted,
+                            contentDescription = stringResource(R.string.cd_repeat),
+                            tint = if (isRepeatActive) HeartyAccent else HeartyTextMuted,
                             modifier = Modifier.size(22.dp)
                         )
                         if (isRepeatActive) {
@@ -501,73 +573,59 @@ fun PlayerScreen(
                                 modifier = Modifier
                                     .size(4.dp)
                                     .clip(CircleShape)
-                                    .background(HeartyHighlight)
+                                    .background(HeartyAccent)
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // 6. Actions Row
+            // 6. Utility Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .applePressable(pressedScale = 0.88f, hapticOnClick = false) {
-                            val sendIntent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(
-                                    Intent.EXTRA_TEXT,
-                                    "Listening to \"${song.title}\" by ${song.artist} https://music.youtube.com/watch?v=${song.id}"
-                                )
-                                type = "text/plain"
-                            }
-                            context.startActivity(Intent.createChooser(sendIntent, "Share Track"))
-                        },
-                    contentAlignment = Alignment.Center
+                FrostedIconPill(
+                    onClick = { shareTrack(context, song) },
+                    hapticOnClick = false
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Share,
-                        contentDescription = "Share",
-                        tint = HeartyTextMuted,
-                        modifier = Modifier.size(20.dp)
+                        imageVector = Icons.Rounded.IosShare,
+                        contentDescription = stringResource(R.string.cd_share_song),
+                        tint = HeartyText,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .applePressable(pressedScale = 0.88f, hapticOnClick = false) {
-                            isQueueExpanded = true
-                        },
-                    contentAlignment = Alignment.Center
+                FrostedIconPill(
+                    onClick = { isQueueExpanded = true },
+                    hapticOnClick = false
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                        contentDescription = "Queue",
-                        tint = if (isQueueExpanded) HeartyHighlight else HeartyTextMuted,
-                        modifier = Modifier.size(22.dp)
+                        contentDescription = stringResource(R.string.cd_open_queue),
+                        tint = if (isQueueExpanded) HeartyAccent else HeartyText,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // 7. Lyrics Preview Card
+            // 7. Inline Lyrics Preview Card
+            val lyricsCardShape = RoundedCornerShape(20.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .applePressable(pressedScale = 0.98f, hapticOnClick = false) {
                         isLyricsExpanded = true
                     }
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(HeartySurface)
+                    .clip(lyricsCardShape)
+                    .background(HeartySurfaceLow.copy(alpha = 0.9f))
+                    .border(0.5.dp, HeartyOutline.copy(alpha = 0.4f), lyricsCardShape)
                     .padding(16.dp)
             ) {
                 Row(
@@ -580,14 +638,13 @@ fun PlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "LYRICS",
-                            style = MaterialTheme.typography.labelSmall,
-                            letterSpacing = 1.sp,
+                            text = stringResource(R.string.player_lyrics_header),
+                            style = MaterialTheme.typography.labelLarge,
                             color = HeartyTextMuted
                         )
                         if (lyrics.isNotEmpty()) {
                             Text(
-                                text = "Synced",
+                                text = stringResource(R.string.player_lyrics_synced),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = HeartyAccent
                             )
@@ -595,9 +652,9 @@ fun PlayerScreen(
                     }
 
                     Text(
-                        text = "Expand",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HeartyTextMuted
+                        text = stringResource(R.string.player_expand),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = HeartyAccent
                     )
                 }
 
@@ -605,13 +662,13 @@ fun PlayerScreen(
 
                 if (isLoadingLyrics) {
                     Text(
-                        text = "Loading lyrics…",
+                        text = stringResource(R.string.player_lyrics_loading),
                         style = MaterialTheme.typography.bodyMedium,
                         color = HeartyTextMuted
                     )
                 } else if (lyrics.isEmpty()) {
                     Text(
-                        text = "No lyrics found for this song",
+                        text = stringResource(R.string.player_lyrics_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = HeartyTextMuted
                     )
@@ -647,75 +704,6 @@ fun PlayerScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
-            }
-
-            // 8. Next-in-queue bar
-            val next = queueState.upNext.firstOrNull()?.song
-            if (next != null) {
-                Spacer(modifier = Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "NEXT IN QUEUE",
-                        style = MaterialTheme.typography.labelSmall,
-                        letterSpacing = 1.sp,
-                        color = HeartyTextMuted
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = "${queueState.upNext.size} up next",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = HeartyAccent
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .applePressable(pressedScale = 0.98f, hapticOnClick = false) {
-                            isQueueExpanded = true
-                        }
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(HeartySurface)
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    AsyncImage(
-                        model = next.thumbnailUrl,
-                        contentDescription = next.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(HeartySurfaceLow)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = next.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = HeartyText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = next.artist,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HeartyTextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                        contentDescription = "Open queue",
-                        tint = HeartyTextMuted,
-                        modifier = Modifier.size(20.dp)
-                    )
                 }
             }
 
@@ -768,7 +756,7 @@ fun PlayerScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close",
+                            contentDescription = stringResource(R.string.cd_close),
                             tint = HeartyText,
                             modifier = Modifier.size(22.dp)
                         )
@@ -798,7 +786,7 @@ fun PlayerScreen(
                     }
 
                     Text(
-                        text = "Lyrics",
+                        text = stringResource(R.string.player_lyrics_title),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = HeartyAccent,
@@ -815,7 +803,7 @@ fun PlayerScreen(
                 } else if (lyrics.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text = "No lyrics found for this song",
+                            text = stringResource(R.string.player_lyrics_empty),
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodyMedium,
                             color = HeartyTextMuted
@@ -847,12 +835,20 @@ fun PlayerScreen(
                 playlists = playlists,
                 onSelectPlaylist = { playlist ->
                     onAddToPlaylist(playlist.id, song)
-                    Toast.makeText(context, "Added to \"${playlist.title}\"", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.playlist_added_toast, playlist.title),
+                        Toast.LENGTH_SHORT
+                    ).show()
                     showAddToPlaylistDialog = false
                 },
                 onCreatePlaylistAndAdd = { title, emoji ->
                     onCreatePlaylistAndAddSong(title, emoji, song)
-                    Toast.makeText(context, "Created \"$title\"", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.playlist_created_toast, title),
+                        Toast.LENGTH_SHORT
+                    ).show()
                     showAddToPlaylistDialog = false
                 },
                 onDismiss = { showAddToPlaylistDialog = false }
@@ -893,6 +889,40 @@ fun PlayerScreen(
             )
         }
     }
+}
+
+@Composable
+private fun FrostedIconPill(
+    onClick: () -> Unit,
+    hapticOnClick: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .applePressable(pressedScale = 0.88f, hapticOnClick = hapticOnClick, onClick = onClick)
+            .clip(CircleShape)
+            .background(HeartySurface.copy(alpha = 0.8f))
+            .border(0.5.dp, HeartyOutline.copy(alpha = 0.6f), CircleShape),
+        contentAlignment = Alignment.Center,
+        content = content
+    )
+}
+
+private fun shareTrack(context: Context, song: Song) {
+    val trackUrl = "https://music.youtube.com/watch?v=${song.id}"
+    val sendIntent = Intent().apply {
+        action = Intent.ACTION_SEND
+        putExtra(
+            Intent.EXTRA_TEXT,
+            context.getString(R.string.player_share_text, song.title, song.artist, trackUrl)
+        )
+        type = "text/plain"
+    }
+    context.startActivity(
+        Intent.createChooser(sendIntent, context.getString(R.string.player_share_chooser))
+    )
 }
 
 private fun formatMs(ms: Long): String {
@@ -967,7 +997,7 @@ private fun AddToPlaylistDialog(
         title = {
             Column {
                 Text(
-                    text = if (isCreatingNew) "New playlist" else "Add to playlist",
+                    text = stringResource(if (isCreatingNew) R.string.playlist_new else R.string.playlist_add_to),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = HeartyText
@@ -1021,7 +1051,7 @@ private fun AddToPlaylistDialog(
                         onValueChange = { newTitle = it },
                         placeholder = {
                             Text(
-                                text = "Playlist name",
+                                text = stringResource(R.string.playlist_name_hint),
                                 color = HeartyTextMuted,
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -1065,7 +1095,7 @@ private fun AddToPlaylistDialog(
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "New playlist",
+                            text = stringResource(R.string.playlist_new),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = HeartyAccent
@@ -1107,14 +1137,14 @@ private fun AddToPlaylistDialog(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${playlist.songCount} songs",
+                                    text = stringResource(R.string.playlist_song_count, playlist.songCount),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = HeartyTextMuted
                                 )
                             }
                             Icon(
                                 imageVector = Icons.Rounded.Add,
-                                contentDescription = "Add to this playlist",
+                                contentDescription = stringResource(R.string.cd_add_to_this_playlist),
                                 tint = HeartyAccent,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1142,7 +1172,7 @@ private fun AddToPlaylistDialog(
                     ),
                     shape = CircleShape
                 ) {
-                    Text(text = "Create", fontWeight = FontWeight.SemiBold)
+                    Text(text = stringResource(R.string.playlist_create), fontWeight = FontWeight.SemiBold)
                 }
             }
         },
@@ -1157,7 +1187,9 @@ private fun AddToPlaylistDialog(
                 }
             ) {
                 Text(
-                    text = if (isCreatingNew && playlists.isNotEmpty()) "Back" else "Cancel",
+                    text = stringResource(
+                        if (isCreatingNew && playlists.isNotEmpty()) R.string.playlist_back else R.string.playlist_cancel
+                    ),
                     color = HeartyTextMuted,
                     fontWeight = FontWeight.SemiBold
                 )

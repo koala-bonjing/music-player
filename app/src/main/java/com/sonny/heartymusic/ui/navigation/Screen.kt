@@ -2,8 +2,8 @@ package com.sonny.heartymusic.ui.navigation
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.sonny.heartymusic.R
@@ -28,6 +28,6 @@ sealed class Screen(
     data object Library : Screen(
         route = "library",
         titleRes = R.string.nav_library,
-        icon = Icons.Rounded.FavoriteBorder
+        icon = Icons.Rounded.LibraryMusic
     )
 }

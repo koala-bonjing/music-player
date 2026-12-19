@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 
 class SearchViewModel(
     private val musicRepository: MusicRepository,
@@ -23,6 +24,9 @@ class SearchViewModel(
 
     private val _suggestions = MutableStateFlow<List<String>>(emptyList())
     val suggestions: StateFlow<List<String>> = _suggestions.asStateFlow()
+
+    private val _musicPredictions = MutableStateFlow<List<Song>>(emptyList())
+    val musicPredictions: StateFlow<List<Song>> = _musicPredictions.asStateFlow()
 
     private val _uiState = MutableStateFlow<SearchUiState>(SearchUiState.Idle)
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
@@ -37,12 +41,28 @@ class SearchViewModel(
         val trimmed = newQuery.trim()
         if (trimmed.isBlank()) {
             _suggestions.value = emptyList()
+            _musicPredictions.value = emptyList()
         } else {
+            if (trimmed.length < 2) {
+                _musicPredictions.value = emptyList()
+            }
             suggestionJob = viewModelScope.launch {
                 delay(220)
-                val list = musicRepository.getSearchSuggestions(trimmed)
-                if (_query.value.trim().isNotBlank()) {
-                    _suggestions.value = list
+                supervisorScope {
+                    launch {
+                        val textList = runCatching { musicRepository.getSearchSuggestions(trimmed) }.getOrDefault(emptyList())
+                        if (_query.value.trim() == trimmed) {
+                            _suggestions.value = textList
+                        }
+                    }
+                    if (trimmed.length >= 2) {
+                        launch {
+                            val songList = runCatching { musicRepository.searchSongs(trimmed).getOrDefault(emptyList()) }.getOrDefault(emptyList())
+                            if (_query.value.trim() == trimmed) {
+                                _musicPredictions.value = songList.take(5)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -52,17 +72,20 @@ class SearchViewModel(
         suggestionJob?.cancel()
         _query.value = suggestion
         _suggestions.value = emptyList()
+        _musicPredictions.value = emptyList()
         search()
     }
 
     fun clearSuggestions() {
         suggestionJob?.cancel()
         _suggestions.value = emptyList()
+        _musicPredictions.value = emptyList()
     }
 
     fun search() {
         suggestionJob?.cancel()
         _suggestions.value = emptyList()
+        _musicPredictions.value = emptyList()
         val currentQuery = _query.value.trim()
         if (currentQuery.isBlank()) return
 
@@ -90,6 +113,14 @@ class SearchViewModel(
 
     fun playSong(song: Song) {
         playerManager.play(song)
+    }
+
+    fun playNext(song: Song) {
+        playerManager.playNext(song)
+    }
+
+    fun addToQueue(song: Song) {
+        playerManager.addToQueue(song)
     }
 
     fun togglePlayPause() {
