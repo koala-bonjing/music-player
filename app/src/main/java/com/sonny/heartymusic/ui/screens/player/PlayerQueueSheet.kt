@@ -1,7 +1,10 @@
 package com.sonny.heartymusic.ui.screens.player
 
+import android.os.SystemClock
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -9,11 +12,17 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,8 +61,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -61,8 +73,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -131,6 +147,7 @@ fun PlayerQueueSheet(
     onClearQueue: () -> Unit,
     onApplyVibe: (vibeQuery: String, vibeTitle: String) -> Unit = { _, _ -> },
     dragHandleModifier: Modifier = Modifier,
+    nestedScrollConnection: NestedScrollConnection? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -147,39 +164,6 @@ fun PlayerQueueSheet(
         (song.durationSeconds * 1000L).coerceAtLeast(1L)
     }
     val progressFraction = (playerState.currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-
-    // Equalizer dancing bars animation (calm static fractions when reducedMotion is enabled)
-    val eq1: Float
-    val eq2: Float
-    val eq3: Float
-    if (reducedMotion) {
-        eq1 = 0.45f
-        eq2 = 0.75f
-        eq3 = 0.55f
-    } else {
-        val eqTransition = rememberInfiniteTransition(label = "EqWave")
-        val a1 by eqTransition.animateFloat(
-            initialValue = 0.28f,
-            targetValue = 0.93f,
-            animationSpec = infiniteRepeatable(tween(380, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "eq1"
-        )
-        val a2 by eqTransition.animateFloat(
-            initialValue = 0.86f,
-            targetValue = 0.36f,
-            animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "eq2"
-        )
-        val a3 by eqTransition.animateFloat(
-            initialValue = 0.43f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(tween(350, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "eq3"
-        )
-        eq1 = a1
-        eq2 = a2
-        eq3 = a3
-    }
 
     Column(
         modifier = modifier
@@ -249,6 +233,7 @@ fun PlayerQueueSheet(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .then(nestedScrollConnection?.let { Modifier.nestedScroll(it) } ?: Modifier)
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
             contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)
@@ -259,10 +244,8 @@ fun PlayerQueueSheet(
                     song = song,
                     playerState = playerState,
                     isFavorited = favoriteSongIds.contains(song.id),
+                    reducedMotion = reducedMotion,
                     progressFraction = progressFraction,
-                    eq1 = eq1,
-                    eq2 = eq2,
-                    eq3 = eq3,
                     onTogglePlayPause = onTogglePlayPause,
                     onToggleFavorite = { onToggleFavorite(song) },
                     onSeekTo = onSeekTo
@@ -498,10 +481,8 @@ private fun NowPlayingCard(
     song: Song,
     playerState: PlayerState,
     isFavorited: Boolean,
+    reducedMotion: Boolean,
     progressFraction: Float,
-    eq1: Float,
-    eq2: Float,
-    eq3: Float,
     onTogglePlayPause: () -> Unit,
     onToggleFavorite: () -> Unit,
     onSeekTo: (Long) -> Unit
@@ -540,34 +521,12 @@ private fun NowPlayingCard(
                 )
 
                 if (playerState.isPlaying) {
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    EqualizerBars(
+                        reducedMotion = reducedMotion,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(3.dp)
-                            .background(HeartyBgDeep.copy(alpha = 0.75f), RoundedCornerShape(3.dp))
-                            .padding(horizontal = 3.dp, vertical = 2.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(2.dp)
-                                .height((eq1 * 12f).dp)
-                                .background(HeartyHighlight, CircleShape)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(2.dp)
-                                .height((eq2 * 12f).dp)
-                                .background(HeartyHighlight, CircleShape)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(2.dp)
-                                .height((eq3 * 12f).dp)
-                                .background(HeartyHighlight, CircleShape)
-                        )
-                    }
+                    )
                 }
             }
 
@@ -600,17 +559,46 @@ private fun NowPlayingCard(
 
             Spacer(modifier = Modifier.width(8.dp))
 
+            val heartScale = remember { Animatable(1f) }
+            var wasFavorited by remember(song.id) { mutableStateOf(isFavorited) }
+            LaunchedEffect(isFavorited) {
+                if (isFavorited != wasFavorited) {
+                    wasFavorited = isFavorited
+                    if (isFavorited && !reducedMotion) {
+                        heartScale.snapTo(1.28f)
+                        heartScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f))
+                    }
+                }
+            }
+            val heartTint by animateColorAsState(
+                targetValue = if (isFavorited) HeartyAccent else HeartyTextMuted,
+                animationSpec = if (reducedMotion) snap() else tween(180),
+                label = "queueHeartTint"
+            )
+            val heartBg by animateColorAsState(
+                targetValue = if (isFavorited) HeartyAccent.copy(alpha = 0.16f) else Color.Transparent,
+                animationSpec = if (reducedMotion) snap() else tween(180),
+                label = "queueHeartBg"
+            )
+
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .applePressable(pressedScale = 0.88f, hapticOnClick = true, onClick = onToggleFavorite),
+                    .applePressable(pressedScale = 0.88f, hapticOnClick = true, onClick = onToggleFavorite)
+                    .clip(CircleShape)
+                    .background(heartBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (isFavorited) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = stringResource(R.string.cd_favorite),
-                    tint = if (isFavorited) HeartyAccent else HeartyTextMuted,
-                    modifier = Modifier.size(20.dp)
+                    tint = heartTint,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer {
+                            scaleX = heartScale.value
+                            scaleY = heartScale.value
+                        }
                 )
             }
 
@@ -624,20 +612,33 @@ private fun NowPlayingCard(
                     .background(HeartyText),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(
-                        if (playerState.isPlaying) R.string.btn_pause else R.string.btn_play
-                    ),
-                    tint = HeartyBg,
-                    modifier = Modifier.size(22.dp)
-                )
+                AnimatedContent(
+                    targetState = playerState.isPlaying,
+                    transitionSpec = {
+                        if (reducedMotion) {
+                            fadeIn(AppleMotion.ReducedFadeSpec) togetherWith fadeOut(AppleMotion.ReducedFadeSpec)
+                        } else {
+                            (scaleIn(initialScale = 0.72f, animationSpec = tween(140)) + fadeIn(tween(140)))
+                                .togetherWith(scaleOut(targetScale = 0.72f, animationSpec = tween(110)) + fadeOut(tween(110)))
+                        }
+                    },
+                    label = "queuePlayPauseIcon"
+                ) { playing ->
+                    Icon(
+                        imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = stringResource(
+                            if (playing) R.string.btn_pause else R.string.btn_play
+                        ),
+                        tint = HeartyBg,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        var dragFraction by remember { mutableStateOf<Float?>(null) }
+        var dragFraction by remember(song.id) { mutableStateOf<Float?>(null) }
         val activeFraction = dragFraction ?: progressFraction
         val displayedPositionMs = (activeFraction * durationMs).toLong()
 
@@ -673,6 +674,67 @@ private fun NowPlayingCard(
 }
 
 @Composable
+private fun EqualizerBars(
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val a1: State<Float>?
+    val a2: State<Float>?
+    val a3: State<Float>?
+    if (reducedMotion) {
+        a1 = null
+        a2 = null
+        a3 = null
+    } else {
+        val eqTransition = rememberInfiniteTransition(label = "EqWave")
+        a1 = eqTransition.animateFloat(
+            initialValue = 0.28f,
+            targetValue = 0.93f,
+            animationSpec = infiniteRepeatable(tween(380, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "eq1"
+        )
+        a2 = eqTransition.animateFloat(
+            initialValue = 0.86f,
+            targetValue = 0.36f,
+            animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "eq2"
+        )
+        a3 = eqTransition.animateFloat(
+            initialValue = 0.43f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(350, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "eq3"
+        )
+    }
+
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier
+            .background(HeartyBgDeep.copy(alpha = 0.75f), RoundedCornerShape(3.dp))
+            .padding(horizontal = 3.dp, vertical = 2.dp)
+    ) {
+        val bars = listOf(
+            0.45f to a1,
+            0.75f to a2,
+            0.55f to a3
+        )
+        bars.forEach { (staticFrac, animState) ->
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .height(12.dp)
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                        scaleY = if (reducedMotion) staticFrac else (animState?.value ?: staticFrac)
+                    }
+                    .background(HeartyHighlight, CircleShape)
+            )
+        }
+    }
+}
+
+@Composable
 private fun QueueSongRow(
     entryKey: Long,
     song: Song,
@@ -694,6 +756,7 @@ private fun QueueSongRow(
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var lastLongPressMs by remember { mutableLongStateOf(0L) }
 
     val latestAbsIndex by rememberUpdatedState(currentAbsoluteIndex)
     val latestMinAbs by rememberUpdatedState(minAbsoluteIndex)
@@ -706,7 +769,7 @@ private fun QueueSongRow(
             .zIndex(if (isDragging) 1f else 0f)
             .graphicsLayer {
                 translationY = dragOffsetY
-                val scale = if (isDragging && !reducedMotion) 1.02f else 1f
+                val scale = if (isDragging && !reducedMotion) 1.03f else 1f
                 scaleX = scale
                 scaleY = scale
             }
@@ -772,16 +835,20 @@ private fun QueueSongRow(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { showMenu = true }
+                        .clickable {
+                            if (SystemClock.uptimeMillis() - lastLongPressMs > 250L) {
+                                showMenu = true
+                            }
+                        }
                         .pointerInput(entryKey) {
-                            detectVerticalDragGestures(
+                            detectDragGesturesAfterLongPress(
                                 onDragStart = {
                                     isDragging = true
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 },
-                                onVerticalDrag = { change, dragAmount ->
+                                onDrag = { change, dragAmount ->
                                     change.consume()
-                                    dragOffsetY += dragAmount
+                                    dragOffsetY += dragAmount.y
                                     val effectiveHeight = if (rowHeightPx > 0f) rowHeightPx else fallbackRowHeightPx
                                     val threshold = effectiveHeight * 0.65f
                                     var fromAbs = latestAbsIndex
@@ -804,10 +871,12 @@ private fun QueueSongRow(
                                 onDragEnd = {
                                     isDragging = false
                                     dragOffsetY = 0f
+                                    lastLongPressMs = SystemClock.uptimeMillis()
                                 },
                                 onDragCancel = {
                                     isDragging = false
                                     dragOffsetY = 0f
+                                    lastLongPressMs = SystemClock.uptimeMillis()
                                 }
                             )
                         },

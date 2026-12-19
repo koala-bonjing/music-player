@@ -47,6 +47,10 @@
     <string name="player_playing_from_label">PLAYING FROM</string>
     <string name="player_lyrics_header">LYRICS</string>
     <string name="player_lyrics_title">Lyrics</string>
+    <string name="player_lyrics_btn">Lyrics</string>
+    <string name="player_queue_btn">Queue</string>
+    <string name="player_lyrics_swipe_up">Swipe up for lyrics</string>
+    <string name="cd_lyrics">Lyrics</string>
     <string name="player_expand">Expand</string>
     <string name="player_lyrics_synced">Synced</string>
     <string name="player_lyrics_loading">Loading lyrics…</string>

@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -66,6 +65,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -80,6 +80,7 @@ import coil.compose.AsyncImage
 import com.sonny.heartymusic.R
 import com.sonny.heartymusic.data.local.entity.PlaylistEntity
 import com.sonny.heartymusic.data.model.Song
+import com.sonny.heartymusic.ui.components.UserAvatar
 import com.sonny.heartymusic.ui.theme.AppleMotion
 import com.sonny.heartymusic.ui.theme.HeartyAccent
 import com.sonny.heartymusic.ui.theme.HeartyBg
@@ -134,11 +135,13 @@ fun LibraryScreen(
         viewMode = LibraryViewMode.Root
     }
 
+    val horizontalPadding = if (LocalConfiguration.current.screenWidthDp < 360) 16.dp else 20.dp
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(HeartyBg)
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = horizontalPadding)
             .padding(top = 16.dp)
     ) {
         AnimatedContent(
@@ -256,21 +259,7 @@ private fun LibraryHeader() {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(HeartySurface.copy(alpha = 0.8f))
-                .border(0.5.dp, HeartyOutline.copy(alpha = 0.6f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Person,
-                contentDescription = stringResource(R.string.cd_account_profile),
-                tint = HeartyText,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        UserAvatar()
     }
 }
 

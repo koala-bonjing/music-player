@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -32,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -46,6 +46,8 @@ import com.sonny.heartymusic.data.local.entity.PlaylistEntity
 import com.sonny.heartymusic.data.model.Song
 import com.sonny.heartymusic.ui.components.BrowseGenres
 import com.sonny.heartymusic.ui.components.GenreTile
+import com.sonny.heartymusic.ui.components.SpotibaiBrandHeaderTitle
+import com.sonny.heartymusic.ui.components.UserAvatar
 import com.sonny.heartymusic.ui.theme.HeartyAccent
 import com.sonny.heartymusic.ui.theme.HeartyBg
 import com.sonny.heartymusic.ui.theme.HeartyOutline
@@ -54,16 +56,6 @@ import com.sonny.heartymusic.ui.theme.HeartySurfaceLow
 import com.sonny.heartymusic.ui.theme.HeartyText
 import com.sonny.heartymusic.ui.theme.HeartyTextMuted
 import com.sonny.heartymusic.ui.theme.applePressable
-
-@Composable
-fun getDynamicGreeting(): String {
-    val hour = remember { java.time.LocalTime.now().hour }
-    return when (hour) {
-        in 5..11 -> stringResource(R.string.greeting_morning)
-        in 12..16 -> stringResource(R.string.greeting_afternoon)
-        else -> stringResource(R.string.greeting_evening)
-    }
-}
 
 @Composable
 fun HomeScreen(
@@ -78,17 +70,21 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     bottomContentPadding: Dp = 0.dp
 ) {
+    val configuration = LocalConfiguration.current
+    val horizontalPadding = if (configuration.screenWidthDp < 360) 16.dp else 20.dp
+    val sectionSpacing = if (configuration.screenHeightDp < 700) 24.dp else 32.dp
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(HeartyBg),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = horizontalPadding,
+            end = horizontalPadding,
             top = 16.dp,
             bottom = 24.dp + bottomContentPadding
         ),
-        verticalArrangement = Arrangement.spacedBy(32.dp)
+        verticalArrangement = Arrangement.spacedBy(sectionSpacing)
     ) {
         item {
             HomeHeader()
@@ -135,29 +131,8 @@ private fun HomeHeader() {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = getDynamicGreeting(),
-            style = MaterialTheme.typography.headlineLarge,
-            color = HeartyText,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(HeartySurface.copy(alpha = 0.8f))
-                .border(0.5.dp, HeartyOutline.copy(alpha = 0.6f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Person,
-                contentDescription = stringResource(R.string.cd_account_profile),
-                tint = HeartyText,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        SpotibaiBrandHeaderTitle(modifier = Modifier.weight(1f))
+        UserAvatar()
     }
 }
 

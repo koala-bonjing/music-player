@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,6 +48,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -81,6 +83,7 @@ import com.sonny.heartymusic.ui.theme.HeartySurfaceHighest
 import com.sonny.heartymusic.ui.theme.HeartyTextMuted
 import com.sonny.heartymusic.ui.theme.applePressable
 import com.sonny.heartymusic.ui.theme.rememberPrefersReducedMotion
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 private val bottomNavItems = listOf(
@@ -164,7 +167,7 @@ fun HeartyMainScreen(
     }
 
     val miniPlayerDragModifier = Modifier.pointerInput(screenHeightPx, reducedMotion) {
-        if (reducedMotion || screenHeightPx <= 0f) return@pointerInput
+        if (screenHeightPx <= 0f) return@pointerInput
         val velocityTracker = VelocityTracker()
         var rawOffsetPx = screenHeightPx
         detectVerticalDragGestures(
@@ -181,7 +184,7 @@ fun HeartyMainScreen(
                 rawOffsetPx = (rawOffsetPx + dragAmount).coerceIn(0f, screenHeightPx)
                 velocityTracker.addPosition(change.uptimeMillis, Offset(0f, rawOffsetPx))
                 val next = (1f - rawOffsetPx / screenHeightPx).coerceIn(0f, 1f)
-                coroutineScope.launch { playerProgress.snapTo(next) }
+                coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) { playerProgress.snapTo(next) }
             },
             onDragEnd = {
                 val velocityY = velocityTracker.calculateVelocity().y
@@ -201,32 +204,41 @@ fun HeartyMainScreen(
     }
 
     val playerHeaderDragModifier = Modifier.pointerInput(screenHeightPx, reducedMotion) {
-        if (reducedMotion || screenHeightPx <= 0f) return@pointerInput
+        if (screenHeightPx <= 0f) return@pointerInput
         val h = screenHeightPx
         val velocityTracker = VelocityTracker()
         var rawOffsetPx = 0f
+        var lastWindowY = 0f
         detectVerticalDragGestures(
-            onDragStart = {
+            onDragStart = { startOffset ->
                 coroutineScope.launch { playerProgress.stop() }
                 velocityTracker.resetTracking()
+                val translationOffset = if (reducedMotion) 0f else (1f - playerProgress.value) * h
+                lastWindowY = startOffset.y + translationOffset
                 rawOffsetPx = (1f - playerProgress.value) * h
             },
-            onVerticalDrag = { change, dragAmount ->
+            onVerticalDrag = { change, _ ->
                 change.consume()
-                rawOffsetPx += dragAmount
-                velocityTracker.addPosition(change.uptimeMillis, Offset(0f, rawOffsetPx))
+                val translationOffset = if (reducedMotion) 0f else (1f - playerProgress.value) * h
+                val windowY = change.position.y + translationOffset
+                val deltaY = windowY - lastWindowY
+                lastWindowY = windowY
+                rawOffsetPx += deltaY
+                velocityTracker.addPosition(change.uptimeMillis, Offset(0f, windowY))
                 val effectiveOffset = if (rawOffsetPx < 0f) {
-                    AppleMotion.rubberband(rawOffsetPx, h)
+                    if (reducedMotion) 0f else AppleMotion.rubberband(rawOffsetPx, h)
                 } else {
                     rawOffsetPx.coerceAtMost(h)
                 }
-                coroutineScope.launch { playerProgress.snapTo(1f - effectiveOffset / h) }
+                coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    playerProgress.snapTo(1f - effectiveOffset / h)
+                }
             },
             onDragEnd = {
                 val velocityY = velocityTracker.calculateVelocity().y
                 val effectiveOffset = (1f - playerProgress.value) * h
                 val projected = effectiveOffset + AppleMotion.project(velocityY, 0.99f)
-                if (projected > h * 0.28f || (velocityY > 850f && effectiveOffset > 24f)) {
+                if (projected > h * 0.28f || (velocityY > 700f && effectiveOffset > 24f)) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     settlePlayer(expand = false, velocityPxPerSec = velocityY, useMomentum = true)
                 } else {
@@ -245,39 +257,39 @@ fun HeartyMainScreen(
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
-                if (reducedMotion || screenHeightPx <= 0f) return Offset.Zero
+                if (screenHeightPx <= 0f) return Offset.Zero
                 val current = playerProgress.value
                 if (current < 1f && available.y != 0f) {
                     settledInPreFling = false
                     val next = (current - available.y / screenHeightPx).coerceIn(0f, 1f)
                     val consumedY = (current - next) * screenHeightPx
-                    coroutineScope.launch { playerProgress.snapTo(next) }
+                    coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) { playerProgress.snapTo(next) }
                     return Offset(0f, consumedY)
                 }
                 return Offset.Zero
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (reducedMotion || screenHeightPx <= 0f) return Offset.Zero
+                if (screenHeightPx <= 0f) return Offset.Zero
                 if (source == NestedScrollSource.UserInput && available.y > 0f) {
                     settledInPreFling = false
                     val current = playerProgress.value
                     val next = (current - available.y / screenHeightPx).coerceIn(0f, 1f)
                     val consumedY = (current - next) * screenHeightPx
-                    coroutineScope.launch { playerProgress.snapTo(next) }
+                    coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) { playerProgress.snapTo(next) }
                     return Offset(0f, consumedY)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (reducedMotion || screenHeightPx <= 0f) return Velocity.Zero
+                if (screenHeightPx <= 0f) return Velocity.Zero
                 if (playerProgress.value < 1f) {
                     settledInPreFling = true
                     val currentOffset = (1f - playerProgress.value) * screenHeightPx
                     val projected = currentOffset + AppleMotion.project(available.y, 0.99f)
                     val shouldDismiss = projected > screenHeightPx * 0.28f ||
-                        (available.y > 850f && currentOffset > 24f)
+                        (available.y > 700f && currentOffset > 24f)
                     if (shouldDismiss) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
@@ -296,7 +308,7 @@ fun HeartyMainScreen(
                     settledInPreFling = false
                     return Velocity.Zero
                 }
-                if (!reducedMotion && screenHeightPx > 0f && playerProgress.value < 1f) {
+                if (screenHeightPx > 0f && playerProgress.value < 1f) {
                     settlePlayer(
                         expand = playerProgress.value > 0.72f,
                         velocityPxPerSec = available.y,
@@ -308,7 +320,9 @@ fun HeartyMainScreen(
         }
     }
 
-    val p = playerProgress.value.coerceIn(0f, 1f)
+    val showPlayerScrim by remember { derivedStateOf { playerProgress.value > 0.001f } }
+    val showPlayerOverlay by remember { derivedStateOf { isPlayerTargetExpanded || playerProgress.value > 0.001f } }
+    val bgSheetShape = remember { RoundedCornerShape(18.dp) }
 
     Box(
         modifier = Modifier
@@ -319,19 +333,20 @@ fun HeartyMainScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (!reducedMotion && p > 0.001f) {
-                        Modifier.graphicsLayer {
-                            val s = 1f - 0.05f * p
-                            scaleX = s
-                            scaleY = s
-                            shape = RoundedCornerShape((18f * p).dp)
+                .graphicsLayer {
+                    if (!reducedMotion) {
+                        val prog = playerProgress.value.coerceIn(0f, 1f)
+                        val s = 1f - 0.05f * prog
+                        scaleX = s
+                        scaleY = s
+                        if (prog > 0.001f) {
+                            shape = bgSheetShape
                             clip = true
+                        } else {
+                            clip = false
                         }
-                    } else {
-                        Modifier
                     }
-                )
+                }
         ) {
             NavHost(
                 navController = navController,
@@ -436,11 +451,12 @@ fun HeartyMainScreen(
                     height = 120.dp,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
+                val horizontalChromePadding = if (LocalConfiguration.current.screenWidthDp < 360) 12.dp else 20.dp
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                        .padding(horizontal = horizontalChromePadding, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     MiniPlayerBar(
@@ -470,11 +486,19 @@ fun HeartyMainScreen(
             }
         }
 
-        if (p > 0.001f) {
+        if (showPlayerScrim) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.52f * p))
+                    .graphicsLayer { alpha = 0.52f * playerProgress.value.coerceIn(0f, 1f) }
+                    .background(Color.Black)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Main).changes.forEach { it.consume() }
+                            }
+                        }
+                    }
             )
         }
 
@@ -482,7 +506,7 @@ fun HeartyMainScreen(
             settlePlayer(expand = false)
         }
 
-        if (currentSong != null && (isPlayerTargetExpanded || playerProgress.value > 0.001f)) {
+        if (currentSong != null && showPlayerOverlay) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -491,13 +515,6 @@ fun HeartyMainScreen(
                             alpha = playerProgress.value.coerceIn(0f, 1f)
                         } else {
                             translationY = (1f - playerProgress.value) * screenHeightPx
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent(PointerEventPass.Main).changes.forEach { it.consume() }
-                            }
                         }
                     }
             ) {

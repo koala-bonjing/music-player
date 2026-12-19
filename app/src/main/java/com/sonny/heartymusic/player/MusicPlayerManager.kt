@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -49,6 +50,7 @@ private val PLAYABLE_SECONDS = 60L..720L
 /** Stop auto-skipping after this many back-to-back playback failures to avoid loops. */
 private const val MAX_CONSECUTIVE_ERRORS = 3
 
+@Immutable
 data class PlayerState(
     val currentSong: Song? = null,
     val isPlaying: Boolean = false,
@@ -63,12 +65,14 @@ data class PlayerState(
  * One row in the queue. [key] is unique per row (not per song), so the same song can be in
  * the queue twice and LazyColumn keys never collide.
  */
+@Immutable
 data class QueueEntry(val key: Long, val song: Song)
 
 /**
  * Snapshot of the player's playlist. Built once per change, not once per recomposition.
  * [upNext] = everything after the current song, in play order.
  */
+@Immutable
 data class QueueState(
     val items: List<QueueEntry> = emptyList(),
     val currentIndex: Int = -1
@@ -664,7 +668,7 @@ class MusicPlayerManager(
                         )
                     }
                 }
-                delay(100)
+                delay(250)
             }
         }
     }

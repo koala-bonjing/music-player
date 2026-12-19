@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,7 @@ val BrowseGenres = listOf(
 
 @Composable
 fun GenreTile(genre: Genre, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val isCompact = LocalConfiguration.current.screenWidthDp < 360
     val cardShape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
@@ -56,13 +58,13 @@ fun GenreTile(genre: Genre, onClick: () -> Unit, modifier: Modifier = Modifier) 
             .clip(cardShape)
             .background(HeartySurfaceLow)
             .border(0.5.dp, HeartyOutline.copy(alpha = 0.3f), cardShape)
-            .padding(16.dp),
+            .padding(horizontal = if (isCompact) 10.dp else 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(if (isCompact) 32.dp else 36.dp)
                 .clip(CircleShape)
                 .background(HeartySurface),
             contentAlignment = Alignment.Center
@@ -76,7 +78,7 @@ fun GenreTile(genre: Genre, onClick: () -> Unit, modifier: Modifier = Modifier) 
         }
         Text(
             text = stringResource(genre.titleRes),
-            style = MaterialTheme.typography.titleMedium,
+            style = if (isCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
             color = HeartyText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

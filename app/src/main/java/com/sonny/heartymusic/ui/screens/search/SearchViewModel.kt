@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
 
 class SearchViewModel(
     private val musicRepository: MusicRepository,
@@ -39,30 +38,21 @@ class SearchViewModel(
         _query.value = newQuery
         suggestionJob?.cancel()
         val trimmed = newQuery.trim()
-        if (trimmed.isBlank()) {
+        if (trimmed.length < 2) {
             _suggestions.value = emptyList()
             _musicPredictions.value = emptyList()
         } else {
-            if (trimmed.length < 2) {
-                _musicPredictions.value = emptyList()
-            }
             suggestionJob = viewModelScope.launch {
                 delay(220)
-                supervisorScope {
-                    launch {
-                        val textList = runCatching { musicRepository.getSearchSuggestions(trimmed) }.getOrDefault(emptyList())
-                        if (_query.value.trim() == trimmed) {
-                            _suggestions.value = textList
-                        }
-                    }
-                    if (trimmed.length >= 2) {
-                        launch {
-                            val songList = runCatching { musicRepository.searchSongs(trimmed).getOrDefault(emptyList()) }.getOrDefault(emptyList())
-                            if (_query.value.trim() == trimmed) {
-                                _musicPredictions.value = songList.take(5)
-                            }
-                        }
-                    }
+                val songList = runCatching {
+                    musicRepository.searchSongs(trimmed).getOrDefault(emptyList())
+                }.getOrDefault(emptyList())
+                if (_query.value.trim() == trimmed) {
+                    _musicPredictions.value = songList.take(5)
+                    _suggestions.value = songList
+                        .map { it.title }
+                        .distinctBy { it.lowercase() }
+                        .take(3)
                 }
             }
         }

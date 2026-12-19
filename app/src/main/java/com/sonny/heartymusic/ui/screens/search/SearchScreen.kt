@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.NorthWest
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -59,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -77,6 +77,7 @@ import com.sonny.heartymusic.R
 import com.sonny.heartymusic.data.model.Song
 import com.sonny.heartymusic.ui.components.BrowseGenres
 import com.sonny.heartymusic.ui.components.GenreTile
+import com.sonny.heartymusic.ui.components.UserAvatar
 import com.sonny.heartymusic.ui.theme.HeartyAccent
 import com.sonny.heartymusic.ui.theme.HeartyBg
 import com.sonny.heartymusic.ui.theme.HeartyHighlight
@@ -130,11 +131,13 @@ fun SearchScreen(
         else -> SearchContentMode.Results
     }
 
+    val horizontalPadding = if (LocalConfiguration.current.screenWidthDp < 360) 16.dp else 20.dp
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(HeartyBg)
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = horizontalPadding)
             .padding(top = 16.dp)
     ) {
         SearchHeader()
@@ -228,21 +231,7 @@ private fun SearchHeader() {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(HeartySurface.copy(alpha = 0.8f))
-                .border(0.5.dp, HeartyOutline.copy(alpha = 0.6f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Person,
-                contentDescription = stringResource(R.string.cd_account_profile),
-                tint = HeartyText,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        UserAvatar()
     }
 }
 

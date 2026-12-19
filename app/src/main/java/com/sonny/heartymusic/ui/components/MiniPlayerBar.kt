@@ -1,11 +1,15 @@
 package com.sonny.heartymusic.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -37,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +70,9 @@ fun MiniPlayerBar(
 ) {
     val song = playerState.currentSong
     val reducedMotion = rememberPrefersReducedMotion()
+    val isNarrowWidth = LocalConfiguration.current.screenWidthDp < 360
+    val rowPaddingH = if (isNarrowWidth) 10.dp else 12.dp
+    val gapWidth = if (isNarrowWidth) 8.dp else 12.dp
     val cardShape = RoundedCornerShape(20.dp)
     val artShape = RoundedCornerShape(8.dp)
 
@@ -104,7 +112,7 @@ fun MiniPlayerBar(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = rowPaddingH),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AsyncImage(
@@ -117,7 +125,7 @@ fun MiniPlayerBar(
                         .border(0.5.dp, HeartyOutline.copy(alpha = 0.6f), artShape)
                 )
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(gapWidth))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -161,16 +169,29 @@ fun MiniPlayerBar(
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Icon(
-                                imageVector = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (playerState.isPlaying) {
-                                    stringResource(id = R.string.btn_pause)
-                                } else {
-                                    stringResource(id = R.string.btn_play)
+                            AnimatedContent(
+                                targetState = playerState.isPlaying,
+                                transitionSpec = {
+                                    if (reducedMotion) {
+                                        fadeIn(AppleMotion.ReducedFadeSpec) togetherWith fadeOut(AppleMotion.ReducedFadeSpec)
+                                    } else {
+                                        (scaleIn(initialScale = 0.72f, animationSpec = tween(140)) + fadeIn(tween(140)))
+                                            .togetherWith(scaleOut(targetScale = 0.72f, animationSpec = tween(110)) + fadeOut(tween(110)))
+                                    }
                                 },
-                                tint = HeartyText,
-                                modifier = Modifier.size(22.dp)
-                            )
+                                label = "miniPlayPauseIcon"
+                            ) { playing ->
+                                Icon(
+                                    imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (playing) {
+                                        stringResource(id = R.string.btn_pause)
+                                    } else {
+                                        stringResource(id = R.string.btn_play)
+                                    },
+                                    tint = HeartyText,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
 

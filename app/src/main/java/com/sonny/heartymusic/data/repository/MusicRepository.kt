@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.util.concurrent.ConcurrentHashMap
 
@@ -16,13 +17,29 @@ class MusicRepository {
     private val streamUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
 
     suspend fun searchSongs(query: String): Result<List<Song>> = withContext(Dispatchers.IO) {
+        val musicSongs = runCatchingWithRetry {
+            val musicExtractor = ServiceList.YouTube.getSearchExtractor(
+                query,
+                listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
+                ""
+            )
+            musicExtractor.fetchPage()
+            musicExtractor.initialPage.items
+                .filterIsInstance<StreamInfoItem>()
+                .map { it.toSong() }
+        }.getOrDefault(emptyList())
+
+        if (musicSongs.isNotEmpty()) {
+            return@withContext Result.success(musicSongs)
+        }
+
         runCatchingWithRetry {
             val searchExtractor = ServiceList.YouTube.getSearchExtractor(query)
             searchExtractor.fetchPage()
-            val page = searchExtractor.initialPage
-            page.items
+            searchExtractor.initialPage.items
                 .filterIsInstance<StreamInfoItem>()
                 .map { it.toSong() }
+                .filter { it.durationSeconds in 30L..900L }
         }
     }
 
