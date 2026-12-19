@@ -7,8 +7,13 @@ import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.util.concurrent.ConcurrentHashMap
+
+private const val STREAM_URL_TTL_MS = 30L * 60 * 1000
 
 class MusicRepository {
+
+    private val streamUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
 
     suspend fun searchSongs(query: String): Result<List<Song>> = withContext(Dispatchers.IO) {
         runCatchingWithRetry {
@@ -61,29 +66,40 @@ class MusicRepository {
         )
 
         val merged = ytmCandidates + relatedCandidates + plainCandidates
-        if (merged.isNotEmpty()) {
-            val diversified = RadioDiversifier.diversify(
-                candidates = merged,
+        var candidates = merged
+        var diversified = if (candidates.isNotEmpty()) {
+            RadioDiversifier.diversify(
+                candidates = candidates,
                 seedArtist = seed.artist,
                 avoidArtists = avoidArtists,
                 limit = 25
             )
-            if (diversified.isNotEmpty()) {
-                return@withContext Result.success(diversified)
+        } else {
+            emptyList()
+        }
+
+        if (diversified.size < 8) {
+            val fallbackResult = searchSongs("songs like ${seed.title}")
+            val fallbackCandidates = fallbackResult.getOrDefault(emptyList())
+            Log.d("Radio", "Top up for '${seed.title}' - search count: ${fallbackCandidates.size}")
+            if (fallbackCandidates.isNotEmpty()) {
+                val existingIds = candidates.map { it.id }.toSet()
+                val freshFallback = fallbackCandidates.filter { it.id !in existingIds }
+                candidates = candidates + freshFallback
+                diversified = RadioDiversifier.diversify(
+                    candidates = candidates,
+                    seedArtist = seed.artist,
+                    avoidArtists = avoidArtists,
+                    limit = 25
+                )
+            } else if (diversified.isEmpty() && fallbackResult.isFailure) {
+                val ex = fallbackResult.exceptionOrNull()
+                if (ex != null) return@withContext Result.failure(ex)
             }
         }
 
-        // All sources empty or yielded no diverse candidates: fall back to a title-based search
-        runCatching {
-            val fallbackCandidates = searchSongs("songs like ${seed.title}").getOrThrow()
-            Log.d("Radio", "Fallback search for '${seed.title}': count=${fallbackCandidates.size}")
-            RadioDiversifier.diversify(
-                candidates = fallbackCandidates,
-                seedArtist = seed.artist,
-                avoidArtists = avoidArtists,
-                limit = 25
-            )
-        }
+        Log.d("Radio", "Radio for '${seed.title}' final count: ${diversified.size}")
+        Result.success(diversified)
     }
 
     suspend fun getSearchSuggestions(query: String): List<String> = withContext(Dispatchers.IO) {
@@ -97,6 +113,12 @@ class MusicRepository {
     }
 
     suspend fun resolveStreamUrl(videoId: String): Result<String> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        streamUrlCache[videoId]?.let { cached ->
+            if (now < cached.second) return@withContext Result.success(cached.first)
+            streamUrlCache.remove(videoId, cached)
+        }
+
         runCatchingWithRetry {
             val watchUrl = "https://www.youtube.com/watch?v=$videoId"
             val streamExtractor = ServiceList.YouTube.getStreamExtractor(watchUrl)
@@ -108,7 +130,13 @@ class MusicRepository {
                 ?: throw IllegalStateException("No audio streams available for $videoId")
 
             bestAudio.content ?: throw IllegalStateException("Audio stream URL was empty")
+        }.onSuccess { url ->
+            streamUrlCache[videoId] = url to (System.currentTimeMillis() + STREAM_URL_TTL_MS)
         }
+    }
+
+    fun evictStreamUrl(videoId: String) {
+        streamUrlCache.remove(videoId)
     }
 
     private inline fun <T> runCatchingWithRetry(block: () -> T): Result<T> {

@@ -1,10 +1,14 @@
 package com.sonny.heartymusic.ui.screens.search
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,25 +28,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.NorthWest
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,87 +51,83 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.sonny.heartymusic.data.model.Song
-import com.sonny.heartymusic.ui.theme.CozyAccent
-import com.sonny.heartymusic.ui.theme.CozyAccentSoft
-import com.sonny.heartymusic.ui.theme.CozyBg
-import com.sonny.heartymusic.ui.theme.CozyCard
-import com.sonny.heartymusic.ui.theme.CozyCardBorder
-import com.sonny.heartymusic.ui.theme.CozyCardHover
-import com.sonny.heartymusic.ui.theme.CozyMuted
-import com.sonny.heartymusic.ui.theme.CozyText
+import com.sonny.heartymusic.ui.components.BrowseGenres
+import com.sonny.heartymusic.ui.components.GenreTile
+import com.sonny.heartymusic.ui.theme.HeartyAccent
+import com.sonny.heartymusic.ui.theme.HeartyBg
+import com.sonny.heartymusic.ui.theme.HeartyHighlight
+import com.sonny.heartymusic.ui.theme.HeartyOnAccent
+import com.sonny.heartymusic.ui.theme.HeartySurface
+import com.sonny.heartymusic.ui.theme.HeartySurfaceLow
+import com.sonny.heartymusic.ui.theme.HeartyText
+import com.sonny.heartymusic.ui.theme.HeartyTextMuted
+import com.sonny.heartymusic.ui.theme.applePressable
+import com.sonny.heartymusic.ui.theme.rememberPrefersReducedMotion
 
-private val searchCategoryChips = listOf("Top Results", "Artists", "Songs", "Playlists")
-
-private data class CozyVibeCard(
-    val title: String,
-    val subtitle: String,
-    val query: String,
-    val gradientColors: List<Color>,
-    val textColor: Color
-)
-
-private val cozyVibesList = listOf(
-    CozyVibeCard(
-        title = "Lo-Fi Beats & Rain",
-        subtitle = "Soft Study",
-        query = "lofi beats rain study",
-        gradientColors = listOf(Color(0xFFFBCFE8), Color(0xFFFDA4AF)),
-        textColor = Color(0xFF881337)
-    ),
-    CozyVibeCard(
-        title = "Pastel Pop",
-        subtitle = "Upbeat Smiles",
-        query = "pastel pop upbeat songs",
-        gradientColors = listOf(Color(0xFFFEF3C7), Color(0xFFFED7AA)),
-        textColor = Color(0xFF78350F)
-    ),
-    CozyVibeCard(
-        title = "Acoustic & Tea",
-        subtitle = "Gentle Guitars",
-        query = "acoustic tea gentle guitar cozy",
-        gradientColors = listOf(Color(0xFFF3E8FF), Color(0xFFFBCFE8)),
-        textColor = Color(0xFF581C87)
-    ),
-    CozyVibeCard(
-        title = "Sleep & Clouds",
-        subtitle = "Deep Rest",
-        query = "deep sleep ambient clouds peaceful",
-        gradientColors = listOf(Color(0xFFDBEAFE), Color(0xFFC7D2FE)),
-        textColor = Color(0xFF1E3A8A)
-    )
-)
+private enum class SearchContentMode {
+    Suggestions,
+    Idle,
+    Loading,
+    Error,
+    Results
+}
 
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    bottomContentPadding: Dp = 0.dp
 ) {
     val query by viewModel.query.collectAsState()
     val suggestions by viewModel.suggestions.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
     val playerState by viewModel.playerState.collectAsState()
     val focusManager = LocalFocusManager.current
-    var selectedCategory by remember { mutableStateOf("Top Results") }
 
     val showSuggestions = query.isNotBlank() && suggestions.isNotEmpty()
+    var latestSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var latestError by remember { mutableStateOf("") }
+    var latestSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    if (suggestions.isNotEmpty()) latestSuggestions = suggestions
+    (uiState as? SearchUiState.Success)?.let { latestSongs = it.songs }
+    (uiState as? SearchUiState.Error)?.let { latestError = it.message }
+
+    val contentMode = when {
+        showSuggestions -> SearchContentMode.Suggestions
+        uiState is SearchUiState.Idle -> SearchContentMode.Idle
+        uiState is SearchUiState.Loading -> SearchContentMode.Loading
+        uiState is SearchUiState.Error -> SearchContentMode.Error
+        else -> SearchContentMode.Results
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(CozyBg)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .background(HeartyBg)
+            .padding(horizontal = 20.dp)
+            .padding(top = 16.dp)
     ) {
+        Text(
+            text = "Search",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = HeartyText
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         SearchInputBar(
             query = query,
             onQueryChange = viewModel::onQueryChange,
@@ -146,155 +141,50 @@ fun SearchScreen(
             }
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        // Quick Category Chips matching Stitch
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            searchCategoryChips.forEach { cat ->
-                val isSelected = cat == selectedCategory
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (isSelected) CozyAccent else Color.White)
-                        .border(
-                            width = 1.dp,
-                            color = if (isSelected) CozyAccent else CozyCardBorder,
-                            shape = CircleShape
-                        )
-                        .clickable {
-                            selectedCategory = cat
-                            if (query.isNotBlank() && !isSelected) {
-                                viewModel.search()
-                            }
+        AnimatedContent(
+            targetState = contentMode,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(130)) },
+            label = "searchContent",
+            modifier = Modifier.weight(1f)
+        ) { mode ->
+            when (mode) {
+                SearchContentMode.Suggestions -> {
+                    SearchSuggestionsList(
+                        suggestions = if (showSuggestions) suggestions else latestSuggestions,
+                        bottomContentPadding = bottomContentPadding,
+                        onSelectSuggestion = { suggestion ->
+                            focusManager.clearFocus()
+                            viewModel.selectSuggestion(suggestion)
                         }
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = cat,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isSelected) Color.White else CozyMuted
                     )
                 }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        if (showSuggestions) {
-            SearchSuggestionsList(
-                suggestions = suggestions,
-                onSelectSuggestion = { suggestion ->
-                    focusManager.clearFocus()
-                    viewModel.selectSuggestion(suggestion)
-                }
-            )
-        } else {
-            when (val state = uiState) {
-                is SearchUiState.Idle -> {
+                SearchContentMode.Idle -> {
                     SearchIdleView(
-                        onVibeClick = { vibeQuery ->
-                            viewModel.onQueryChange(vibeQuery)
+                        bottomContentPadding = bottomContentPadding,
+                        onGenreClick = { genreQuery ->
+                            viewModel.onQueryChange(genreQuery)
                             viewModel.search()
                         }
                     )
                 }
-                is SearchUiState.Loading -> {
+                SearchContentMode.Loading -> {
                     SearchLoadingView()
                 }
-                is SearchUiState.Error -> {
+                SearchContentMode.Error -> {
                     SearchErrorView(
-                        errorMessage = state.message,
+                        errorMessage = (uiState as? SearchUiState.Error)?.message ?: latestError,
                         onRetry = viewModel::retry
                     )
                 }
-                is SearchUiState.Success -> {
+                SearchContentMode.Results -> {
                     SearchResultList(
-                        songs = state.songs,
+                        songs = (uiState as? SearchUiState.Success)?.songs ?: latestSongs,
                         currentlyPlayingId = playerState.currentSong?.id,
                         isPlaying = playerState.isPlaying,
+                        bottomContentPadding = bottomContentPadding,
                         onSongClick = viewModel::playSong
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchSuggestionsList(
-    suggestions: List<String>,
-    onSelectSuggestion: (String) -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp)),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = CozyCard.copy(alpha = 0.95f)),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.linearGradient(listOf(CozyCardBorder, CozyCardBorder))
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            itemsIndexed(suggestions) { index, item ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelectSuggestion(item) }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(CozyAccentSoft),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = CozyAccent,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Text(
-                        text = item,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = CozyText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Icon(
-                        imageVector = Icons.Rounded.NorthWest,
-                        contentDescription = "Select suggestion",
-                        tint = CozyMuted.copy(alpha = 0.6f),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                if (index < suggestions.lastIndex) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .padding(horizontal = 16.dp)
-                            .background(CozyCardBorder.copy(alpha = 0.45f))
                     )
                 }
             }
@@ -309,55 +199,56 @@ private fun SearchInputBar(
     onSearch: () -> Unit,
     onClear: () -> Unit
 ) {
-    OutlinedTextField(
+    val reducedMotion = rememberPrefersReducedMotion()
+
+    TextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp),
         placeholder = {
             Text(
-                text = "Search songs, artists, vibes...",
+                text = "Search songs or artists",
                 style = MaterialTheme.typography.bodyMedium,
-                color = CozyMuted,
-                fontSize = 13.5.sp
+                color = HeartyTextMuted
             )
         },
         leadingIcon = {
-            IconButton(onClick = onSearch) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Search",
-                    tint = CozyAccent,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = "Search",
+                tint = HeartyTextMuted,
+                modifier = Modifier.size(20.dp)
+            )
         },
         trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(
-                    onClick = onClear,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(CozyCard)
-                ) {
+            AnimatedVisibility(
+                visible = query.isNotEmpty(),
+                enter = if (reducedMotion) fadeIn(tween(150)) else fadeIn(tween(150)) + scaleIn(initialScale = 0.85f),
+                exit = if (reducedMotion) fadeOut(tween(120)) else fadeOut(tween(120)) + scaleOut(targetScale = 0.85f)
+            ) {
+                IconButton(onClick = onClear) {
                     Icon(
                         imageVector = Icons.Rounded.Clear,
                         contentDescription = "Clear search",
-                        tint = CozyAccent,
-                        modifier = Modifier.size(14.dp)
+                        tint = HeartyTextMuted,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
         },
         singleLine = true,
         shape = CircleShape,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.White.copy(alpha = 0.9f),
-            unfocusedContainerColor = Color.White.copy(alpha = 0.75f),
-            focusedBorderColor = CozyAccent,
-            unfocusedBorderColor = CozyCardBorder,
-            focusedTextColor = CozyText,
-            unfocusedTextColor = CozyText
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = HeartySurfaceLow,
+            unfocusedContainerColor = HeartySurfaceLow,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+            focusedTextColor = HeartyText,
+            unfocusedTextColor = HeartyText,
+            cursorColor = HeartyAccent
         ),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch() })
@@ -365,41 +256,84 @@ private fun SearchInputBar(
 }
 
 @Composable
+private fun SearchSuggestionsList(
+    suggestions: List<String>,
+    bottomContentPadding: Dp,
+    onSelectSuggestion: (String) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp + bottomContentPadding)
+    ) {
+        itemsIndexed(suggestions) { _, item ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .applePressable(pressedScale = 0.98f, hapticOnClick = false) { onSelectSuggestion(item) }
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = HeartyTextMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Text(
+                    text = item,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = HeartyText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Icon(
+                    imageVector = Icons.Rounded.NorthWest,
+                    contentDescription = "Select suggestion",
+                    tint = HeartyTextMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SearchResultList(
     songs: List<Song>,
     currentlyPlayingId: String?,
     isPlaying: Boolean,
+    bottomContentPadding: Dp,
     onSongClick: (Song) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "SONGS & COVERS",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = CozyMuted,
-                letterSpacing = 0.8.sp
+                text = "RESULTS",
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 1.sp,
+                color = HeartyTextMuted
             )
             Text(
                 text = "${songs.size} results",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CozyAccent
+                style = MaterialTheme.typography.labelSmall,
+                color = HeartyTextMuted
             )
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 90.dp)
+            contentPadding = PaddingValues(bottom = 24.dp + bottomContentPadding)
         ) {
             itemsIndexed(
                 items = songs,
@@ -423,98 +357,50 @@ private fun SongListItem(
     isPlaying: Boolean,
     onClick: () -> Unit
 ) {
-    Card(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isCurrentSong) CozyCardHover else CozyCard.copy(alpha = 0.75f)
-        ),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.linearGradient(
-                listOf(
-                    if (isCurrentSong) CozyAccent else CozyCardBorder.copy(alpha = 0.5f),
-                    if (isCurrentSong) CozyAccent else CozyCardBorder.copy(alpha = 0.5f)
-                )
-            )
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .applePressable(pressedScale = 0.98f, hapticOnClick = true, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        AsyncImage(
+            model = song.thumbnailUrl,
+            contentDescription = song.title,
+            contentScale = ContentScale.Crop,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                AsyncImage(
-                    model = song.thumbnailUrl,
-                    contentDescription = song.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                if (isPlaying) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(CozyAccent.copy(alpha = 0.45f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.85f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                tint = CozyAccent,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                }
-            }
+                .size(52.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(HeartySurfaceLow)
+        )
 
-            Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = song.title,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CozyText,
-                    maxLines = 1,
-                    modifier = Modifier.basicMarquee()
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = song.artist,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = CozyMuted,
-                    maxLines = 1
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = song.formattedDuration,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CozyText.copy(alpha = 0.75f)
+                text = song.title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (isCurrentSong) HeartyHighlight else HeartyText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${song.artist} · ${song.formattedDuration}",
+                style = MaterialTheme.typography.labelSmall,
+                color = HeartyTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (isPlaying) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Rounded.GraphicEq,
+                contentDescription = "Now playing",
+                tint = HeartyHighlight,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -522,82 +408,42 @@ private fun SongListItem(
 
 @Composable
 private fun SearchIdleView(
-    onVibeClick: (String) -> Unit
+    bottomContentPadding: Dp,
+    onGenreClick: (String) -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = 8.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 24.dp + bottomContentPadding)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Explore Cozy Vibes ♡",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = CozyText
-            )
-            Text(
-                text = "Tap to search",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CozyAccent
-            )
-        }
+        Text(
+            text = "Browse",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = HeartyText
+        )
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        val pairs = cozyVibesList.chunked(2)
-        pairs.forEach { rowPairs ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                rowPairs.forEach { vibe ->
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(84.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable { onVibeClick(vibe.query) },
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Brush.linearGradient(vibe.gradientColors))
-                                .padding(12.dp),
-                            contentAlignment = Alignment.TopStart
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = vibe.title,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = vibe.textColor
-                                )
-                                Text(
-                                    text = vibe.subtitle,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = vibe.textColor.copy(alpha = 0.8f)
-                                )
-                            }
-                        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BrowseGenres.chunked(2).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    row.forEach { genre ->
+                        GenreTile(
+                            genre = genre,
+                            onClick = { onGenreClick(genre.query) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (row.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }
@@ -611,16 +457,15 @@ private fun SearchLoadingView() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         CircularProgressIndicator(
-            color = CozyAccent,
+            color = HeartyAccent,
             strokeWidth = 3.dp,
-            modifier = Modifier.size(42.dp)
+            modifier = Modifier.size(40.dp)
         )
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Searching cozy tunes...",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = CozyMuted
+            text = "Searching…",
+            style = MaterialTheme.typography.bodyMedium,
+            color = HeartyTextMuted
         )
     }
 }
@@ -630,46 +475,43 @@ private fun SearchErrorView(
     errorMessage: String,
     onRetry: () -> Unit
 ) {
-    Card(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 40.dp),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = CozyCard),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.linearGradient(listOf(CozyCardBorder, CozyCardBorder))
-        )
+            .padding(top = 32.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(HeartySurface)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
+        Icon(
+            imageVector = Icons.Rounded.ErrorOutline,
+            contentDescription = null,
+            tint = HeartyAccent,
+            modifier = Modifier.size(40.dp)
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = errorMessage,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = HeartyText
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .applePressable(pressedScale = 0.94f, hapticOnClick = true, onClick = onRetry)
+                .clip(CircleShape)
+                .background(HeartyAccent)
+                .padding(horizontal = 24.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Rounded.ErrorOutline,
-                contentDescription = null,
-                tint = CozyAccent,
-                modifier = Modifier.size(44.dp)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = errorMessage,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-                color = CozyText
+                text = "Retry",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = HeartyOnAccent
             )
-            Spacer(modifier = Modifier.height(18.dp))
-            Button(
-                onClick = onRetry,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CozyAccent,
-                    contentColor = Color.White
-                )
-            ) {
-                Text(text = "Retry", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
         }
     }
 }

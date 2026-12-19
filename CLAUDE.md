@@ -32,12 +32,12 @@ in the background, show lyrics, favorites, playlists, share songs/playlists.
    - Playlist: export compact share code (gzip + base64 of name + video IDs) or .json file via share sheet; import by paste or open file
 
 ## UI / design
-Minimal, soft, girly. Lots of whitespace. Screens follow the Stitch "Cozy Moments" designs.
-- Palette: source of truth is `ui/theme/Color.kt` (Cozy* tokens): bg #FFFDF9, card #FFF2F5, accent #E87A90, accent light #FFB8C6, text #3D2B35, muted #8C7480. Use tokens, never raw hex in screens.
-- Rounded corners 20-28dp, soft shadows, no harsh borders
-- Font: Quicksand (downloadable Google Fonts, `ui/theme/Type.kt`)
+Minimal, modern dark-mode music player. Clean flat surfaces, high contrast, zero clutter.
+- Palette: source of truth is `ui/theme/Color.kt` (`Hearty*` tokens): bg `#222831`, deep bg `#1A1F26`, surface `#393E46`, surface low `#2B313B`, accent `#00ADB5`, active highlight `#00FFF5`, text `#EEEEEE`, muted `#9BA4B5`, on-accent `#12161B`. Use tokens, never raw hex in screens.
+- Clean rounded corners (8–24dp), flat dark surfaces, no harsh borders or drop shadows
+- Font: Plus Jakarta Sans (downloadable Google Fonts, `ui/theme/Type.kt`)
 - Big album art on the player screen, simple bottom nav (Home, Search, Library)
-- Light theme first; dark theme later
+- Unified dark theme across all screens and system bars
 
 ## Rules
 - Plan before coding any new feature; list the files you'll touch.
@@ -48,12 +48,11 @@ Minimal, soft, girly. Lots of whitespace. Screens follow the Stitch "Cozy Moment
 - Personal-use only. Don't add anything meant for publishing or monetizing.
 
 ## Status
-Done: Phase 0 scaffold, 1 search+play, 2 background playback, 3 Room (favorites, history, playlist create), lyrics (synced + karaoke view).
+Done: Phase 0 scaffold, 1 search+play, 2 background playback, 3 Room (favorites, history, playlists + add-to-playlist), Media3 multi-item queue + diversified radio autoplay, lyrics (synced + full-screen + LRCLIB `/api/search` fallback), stream URL TTL cache + auto-skip on unplayable tracks, `music.youtube.com` song sharing, unified dark-mode UI overhaul (Bibble & placeholder UI removed).
 Next / known gaps:
-- No real queue: `MusicPlayerManager.play()` uses `setMediaItem` (single item) -> no auto-advance, notification next/prev and shuffle do nothing.
-- Playlists: can't add songs; `getSongsForPlaylist` joins `favorite_songs` (wrong table); `songCount` never updated.
-- Sharing: song uses youtu.be (spec: music.youtube.com); playlist share code/import not built.
-- Placeholder UI (fake BPM/genre tags, "Cozy Buds Pro", non-filtering chips), hardcoded strings, oversized composables (PlayerScreen, LibraryScreen, HomeScreen).
+- Playlist management UI: wire `deletePlaylist` and `removeSongFromPlaylist` in `LibraryScreen`.
+- Playlist sharing: export/import share code (gzip + base64) or `.json` file not yet built.
+- Code hygiene: extract remaining hardcoded UI strings to `strings.xml`, split large screen files if needed.
 
 ## Build & run (Windows)
 - JDK: `$env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"`

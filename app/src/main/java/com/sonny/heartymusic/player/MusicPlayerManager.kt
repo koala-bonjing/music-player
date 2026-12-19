@@ -46,6 +46,9 @@ private const val RECENT_ARTIST_LIMIT = 8
 /** Autoplay only picks real songs: skips Shorts, live streams (0s) and 1-hour compilations. */
 private val PLAYABLE_SECONDS = 60L..720L
 
+/** Stop auto-skipping after this many back-to-back playback failures to avoid loops. */
+private const val MAX_CONSECUTIVE_ERRORS = 3
+
 data class PlayerState(
     val currentSong: Song? = null,
     val isPlaying: Boolean = false,
@@ -128,6 +131,7 @@ class MusicPlayerManager(
 
     /** Up-next order before shuffle was turned on, so turning it off can restore it. */
     private var originalOrder: List<Long>? = null
+    private var consecutiveErrors = 0
 
     init {
         connectToMediaService()
@@ -175,9 +179,10 @@ class MusicPlayerManager(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> {
-                        _playerState.update { it.copy(isLoading = true, error = null) }
+                        _playerState.update { it.copy(isLoading = true) }
                     }
                     Player.STATE_READY -> {
+                        consecutiveErrors = 0
                         _playerState.update {
                             it.copy(
                                 isLoading = false,
@@ -218,12 +223,34 @@ class MusicPlayerManager(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                _playerState.update {
-                    it.copy(
-                        isLoading = false,
-                        isPlaying = false,
-                        error = error.localizedMessage ?: "Playback error encountered"
-                    )
+                val failedSongId = controller.currentMediaItem?.mediaId
+                    ?.takeIf { it.isNotBlank() }
+                    ?: _playerState.value.currentSong?.id
+                if (!failedSongId.isNullOrBlank()) {
+                    musicRepository?.evictStreamUrl(failedSongId)
+                }
+
+                val errorMessage = error.localizedMessage ?: "Playback error encountered"
+                consecutiveErrors++
+                if (consecutiveErrors < MAX_CONSECUTIVE_ERRORS && controller.hasNextMediaItem()) {
+                    _playerState.update {
+                        it.copy(
+                            isLoading = true,
+                            isPlaying = false,
+                            error = errorMessage
+                        )
+                    }
+                    controller.seekToNextMediaItem()
+                    controller.prepare()
+                    controller.play()
+                } else {
+                    _playerState.update {
+                        it.copy(
+                            isLoading = false,
+                            isPlaying = false,
+                            error = errorMessage
+                        )
+                    }
                 }
             }
         })
@@ -280,6 +307,7 @@ class MusicPlayerManager(
         val isSingleSeed = songs.size == 1
 
         refillJob?.cancel()
+        consecutiveErrors = 0
         _playerState.update {
             it.copy(
                 currentSong = song,
@@ -347,7 +375,10 @@ class MusicPlayerManager(
     fun skipToQueueItem(index: Int) {
         val c = mediaController ?: return
         if (index in 0 until c.mediaItemCount) {
+            consecutiveErrors = 0
+            _playerState.update { it.copy(error = null) }
             c.seekTo(index, 0L)
+            c.prepare()
             c.play()
         }
     }

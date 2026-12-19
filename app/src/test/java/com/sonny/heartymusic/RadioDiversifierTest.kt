@@ -61,14 +61,14 @@ class RadioDiversifierTest {
 
         // Expected in order:
         // 1: "Can We Dance" (The Vamps)
-        // 2: skipped (The Vamps cap reached)
+        // 2: skipped (The Vamps seed cap reached)
         // 3: skipped (duplicate titleKey "canwedance")
         // 4: "Counting Stars" (OneRepublic)
         // 5: "Wake Me Up" (Avicii)
         // 6: "Maps" (Maroon 5)
-        // 7: skipped (Maroon 5 cap reached)
+        // 7: accepted in Pass 3 (under 8 songs, maxPerArtist=2)
         // 8: "Stitches" (Shawn Mendes)
-        assertEquals(listOf("1", "4", "5", "6", "8"), result.map { it.id })
+        assertEquals(listOf("1", "4", "5", "6", "8", "7"), result.map { it.id })
     }
 
     @Test
@@ -151,5 +151,95 @@ class RadioDiversifierTest {
         assertEquals(original, withLyrics)
         assertEquals(original, withFeat)
         assertEquals(original, withAudio)
+    }
+
+    @Test
+    fun testPass3RelaxesMaxPerArtistWhenUnderEightWhilePreservingSeedCap() {
+        val candidates = listOf(
+            song("v1", "Can We Dance", "The Vamps"),
+            song("v2", "Wild Heart", "The Vamps"),
+            song("v3", "Last Night", "The Vamps"),
+            song("a1", "Counting Stars", "OneRepublic"),
+            song("a2", "Apologize", "OneRepublic"),
+            song("b1", "Wake Me Up", "Avicii"),
+            song("b2", "Hey Brother", "Avicii"),
+            song("c1", "Maps", "Maroon 5"),
+            song("c2", "Sugar", "Maroon 5"),
+            song("d1", "Stitches", "Shawn Mendes"),
+            song("d2", "Treat You Better", "Shawn Mendes")
+        )
+
+        val result = RadioDiversifier.diversify(
+            candidates = candidates,
+            seedArtist = "The Vamps",
+            avoidArtists = emptySet(),
+            limit = 10,
+            maxPerArtist = 1,
+            maxSeedArtist = 1
+        )
+
+        // Pass 1: v1 (The Vamps), a1 (OneRepublic), b1 (Avicii), c1 (Maroon 5), d1 (Shawn Mendes) -> 5 songs
+        // Pass 2: (< 5) skipped
+        // Pass 3: (< 8) relaxes maxPerArtist to 2.
+        // v2, v3 skipped (The Vamps still capped at maxSeedArtist = 1)
+        // a2, b2, c2, d2 accepted (up to limit 10)
+        assertEquals(9, result.size)
+        assertEquals(1, result.count { it.artist == "The Vamps" })
+        assertEquals(2, result.count { it.artist == "OneRepublic" })
+        assertEquals(2, result.count { it.artist == "Avicii" })
+        assertEquals(2, result.count { it.artist == "Maroon 5" })
+        assertEquals(2, result.count { it.artist == "Shawn Mendes" })
+        assertEquals(listOf("v1", "a1", "b1", "c1", "d1", "a2", "b2", "c2", "d2"), result.map { it.id })
+    }
+
+    @Test
+    fun testPass3DoesNotRunWhenResultHasAtLeastEightSongs() {
+        val candidates = (1..8).flatMap { i ->
+            listOf(
+                song("${i}_1", "Song $i Part 1", "Artist $i"),
+                song("${i}_2", "Song $i Part 2", "Artist $i")
+            )
+        }
+
+        val result = RadioDiversifier.diversify(
+            candidates = candidates,
+            seedArtist = "Artist 1",
+            avoidArtists = emptySet(),
+            limit = 10,
+            maxPerArtist = 1,
+            maxSeedArtist = 1
+        )
+
+        assertEquals(8, result.size)
+        assertEquals(8, result.map { it.artist }.distinct().size)
+        assertTrue(result.none { it.id.endsWith("_2") })
+    }
+
+    @Test
+    fun testPass3StopsAtLimitWhenLimitIsEight() {
+        val candidates = listOf(
+            song("v1", "Can We Dance", "The Vamps"),
+            song("v2", "Wild Heart", "The Vamps"),
+            song("a1", "Counting Stars", "OneRepublic"),
+            song("a2", "Apologize", "OneRepublic"),
+            song("b1", "Wake Me Up", "Avicii"),
+            song("b2", "Hey Brother", "Avicii"),
+            song("c1", "Maps", "Maroon 5"),
+            song("c2", "Sugar", "Maroon 5"),
+            song("d1", "Stitches", "Shawn Mendes"),
+            song("d2", "Treat You Better", "Shawn Mendes")
+        )
+
+        val result = RadioDiversifier.diversify(
+            candidates = candidates,
+            seedArtist = "The Vamps",
+            avoidArtists = emptySet(),
+            limit = 8,
+            maxPerArtist = 1,
+            maxSeedArtist = 1
+        )
+
+        assertEquals(8, result.size)
+        assertEquals(listOf("v1", "a1", "b1", "c1", "d1", "a2", "b2", "c2"), result.map { it.id })
     }
 }

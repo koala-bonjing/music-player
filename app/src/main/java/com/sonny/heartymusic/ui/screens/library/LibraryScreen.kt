@@ -1,22 +1,31 @@
 package com.sonny.heartymusic.ui.screens.library
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,58 +36,69 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.sonny.heartymusic.data.local.entity.PlaylistEntity
 import com.sonny.heartymusic.data.model.Song
-import com.sonny.heartymusic.ui.screens.home.BIBBLE_AVATAR_URL
-import com.sonny.heartymusic.ui.screens.home.getDynamicGreeting
-import com.sonny.heartymusic.ui.theme.CozyAccent
-import com.sonny.heartymusic.ui.theme.CozyAccentSoft
-import com.sonny.heartymusic.ui.theme.CozyBg
-import com.sonny.heartymusic.ui.theme.CozyCard
-import com.sonny.heartymusic.ui.theme.CozyCardBorder
-import com.sonny.heartymusic.ui.theme.CozyMuted
-import com.sonny.heartymusic.ui.theme.CozyText
+import com.sonny.heartymusic.ui.theme.AppleMotion
+import com.sonny.heartymusic.ui.theme.HeartyAccent
+import com.sonny.heartymusic.ui.theme.HeartyBg
+import com.sonny.heartymusic.ui.theme.HeartyError
+import com.sonny.heartymusic.ui.theme.HeartyOnAccent
+import com.sonny.heartymusic.ui.theme.HeartyOutline
+import com.sonny.heartymusic.ui.theme.HeartySurface
+import com.sonny.heartymusic.ui.theme.HeartySurfaceLow
+import com.sonny.heartymusic.ui.theme.HeartyText
+import com.sonny.heartymusic.ui.theme.HeartyTextMuted
+import com.sonny.heartymusic.ui.theme.applePressable
+import com.sonny.heartymusic.ui.theme.rememberPrefersReducedMotion
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
-private val filterPills = listOf("Playlists", "Artists", "Albums", "Downloaded", "Podcasts")
-private val playlistEmojis = listOf("💌", "🌸", "🌧️", "✨", "☁️", "☕", "🎀", "🧸")
+private val playlistEmojis = listOf("🎵", "🎧", "🎸", "🎹", "🎤", "🔥")
+
+private sealed interface LibraryViewMode {
+    data object Root : LibraryViewMode
+    data object LikedSongs : LibraryViewMode
+    data class Playlist(val id: String) : LibraryViewMode
+}
 
 @Composable
 fun LibraryScreen(
@@ -87,282 +107,151 @@ fun LibraryScreen(
     onCreatePlaylist: (String, String) -> Unit = { _, _ -> },
     onPlaySong: (Song) -> Unit = {},
     getPlaylistSongs: (String) -> Flow<List<Song>> = { emptyFlow() },
-    modifier: Modifier = Modifier
+    onDeletePlaylist: (String) -> Unit = {},
+    onRemoveSongFromPlaylist: (String, String) -> Unit = { _, _ -> },
+    modifier: Modifier = Modifier,
+    bottomContentPadding: Dp = 0.dp
 ) {
-    var selectedFilter by remember { mutableStateOf("Playlists") }
     var isCreatingPlaylist by remember { mutableStateOf(false) }
-    var viewingLikedSongs by remember { mutableStateOf(false) }
-    var selectedPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
+    var viewMode by remember { mutableStateOf<LibraryViewMode>(LibraryViewMode.Root) }
+    val reducedMotion = rememberPrefersReducedMotion()
 
-    val dynamicGreeting = remember { getDynamicGreeting() }
+    LaunchedEffect(playlists, viewMode) {
+        val current = viewMode
+        if (current is LibraryViewMode.Playlist && playlists.none { it.id == current.id }) {
+            viewMode = LibraryViewMode.Root
+        }
+    }
+
+    BackHandler(enabled = viewMode != LibraryViewMode.Root) {
+        viewMode = LibraryViewMode.Root
+    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(CozyBg)
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .background(HeartyBg)
+            .padding(horizontal = 20.dp)
+            .padding(top = 16.dp)
     ) {
-        // Top Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Bibble Avatar with status badge
-                Box(
-                    modifier = Modifier.size(42.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .border(2.dp, CozyCardBorder, CircleShape)
-                    ) {
-                        AsyncImage(
-                            model = BIBBLE_AVATAR_URL,
-                            contentDescription = "Bibble Avatar",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(CozyAccent)
-                            .border(2.dp, CozyBg, CircleShape)
-                            .align(Alignment.BottomEnd)
+        AnimatedContent(
+            targetState = viewMode,
+            transitionSpec = {
+                if (reducedMotion) {
+                    fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+                } else if (targetState != LibraryViewMode.Root) {
+                    (slideInHorizontally(AppleMotion.SmoothSpringIntOffset) { it } + fadeIn(tween(180)))
+                        .togetherWith(slideOutHorizontally(AppleMotion.SmoothSpringIntOffset) { -it / 4 } + fadeOut(tween(140)))
+                } else {
+                    (slideInHorizontally(AppleMotion.SmoothSpringIntOffset) { -it / 4 } + fadeIn(tween(180)))
+                        .togetherWith(slideOutHorizontally(AppleMotion.SmoothSpringIntOffset) { it } + fadeOut(tween(140)))
+                }
+            },
+            label = "libraryViewMode",
+            modifier = Modifier.fillMaxSize()
+        ) { mode ->
+            when (mode) {
+                LibraryViewMode.LikedSongs -> {
+                    LikedSongsDetailView(
+                        favorites = favorites,
+                        bottomContentPadding = bottomContentPadding,
+                        onBack = { viewMode = LibraryViewMode.Root },
+                        onSongClick = onPlaySong
                     )
                 }
-
-                Column {
-                    Text(
-                        text = dynamicGreeting,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CozyAccent,
-                        letterSpacing = 0.8.sp
-                    )
-                    Spacer(modifier = Modifier.height(1.dp))
-                    Text(
-                        text = "Your Library",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = CozyText
-                    )
-                }
-            }
-
-            // Top action buttons: Search & Add Playlist
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .shadow(elevation = 2.dp, shape = CircleShape, spotColor = Color(0x12000000))
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .border(1.dp, CozyCardBorder, CircleShape)
-                        .clickable { /* Search in library */ },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search in library",
-                        tint = CozyMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .shadow(elevation = 3.dp, shape = CircleShape, spotColor = CozyAccent.copy(alpha = 0.4f))
-                        .clip(CircleShape)
-                        .background(CozyAccent)
-                        .clickable { isCreatingPlaylist = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Add playlist",
-                        tint = Color.White,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Filter Pills
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            filterPills.forEach { pill ->
-                val isSelected = pill == selectedFilter
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (isSelected) CozyAccent else Color.White)
-                        .border(
-                            width = 1.dp,
-                            color = if (isSelected) CozyAccent else CozyCardBorder,
-                            shape = CircleShape
-                        )
-                        .clickable { selectedFilter = pill }
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = pill,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isSelected) Color.White else CozyMuted
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Sorting Row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Sort,
-                    contentDescription = null,
-                    tint = CozyAccent,
-                    modifier = Modifier.size(15.dp)
-                )
-                Text(
-                    text = "Recents",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = CozyText
-                )
-            }
-
-            if (viewingLikedSongs || selectedPlaylist != null) {
-                TextButton(
-                    onClick = {
-                        viewingLikedSongs = false
-                        selectedPlaylist = null
-                    },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = null,
-                            tint = CozyAccent,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "Back to Library",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CozyAccent
+                is LibraryViewMode.Playlist -> {
+                    val playlist = playlists.find { it.id == mode.id }
+                    if (playlist != null) {
+                        val playlistSongs by remember(playlist.id) { getPlaylistSongs(playlist.id) }.collectAsState(initial = emptyList())
+                        PlaylistDetailView(
+                            playlist = playlist,
+                            songs = playlistSongs,
+                            bottomContentPadding = bottomContentPadding,
+                            onBack = { viewMode = LibraryViewMode.Root },
+                            onSongClick = onPlaySong,
+                            onRemoveSong = { songId -> onRemoveSongFromPlaylist(playlist.id, songId) }
                         )
                     }
                 }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Content Area
-        if (viewingLikedSongs) {
-            LikedSongsListView(
-                favorites = favorites,
-                onSongClick = onPlaySong
-            )
-        } else if (selectedPlaylist != null) {
-            val playlistSongs by getPlaylistSongs(selectedPlaylist!!.id).collectAsState(initial = emptyList())
-            PlaylistDetailView(
-                playlist = selectedPlaylist!!,
-                songs = playlistSongs,
-                onSongClick = onPlaySong
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 90.dp)
-            ) {
-                // Pinned Item: Liked Songs Card
-                item {
-                    PinnedLikedSongsCard(
-                        count = favorites.size,
-                        onClick = { viewingLikedSongs = true }
-                    )
-                }
-
-                // Custom Playlists from Room DB
-                items(playlists, key = { it.id }) { playlist ->
-                    PlaylistItemRow(
-                        playlist = playlist,
-                        onClick = {
-                            selectedPlaylist = playlist
+                LibraryViewMode.Root -> {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Library",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = HeartyText,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .applePressable(pressedScale = 0.88f, hapticOnClick = true) { isCreatingPlaylist = true }
+                                    .clip(CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Create playlist",
+                                    tint = HeartyAccent
+                                )
+                            }
                         }
-                    )
-                }
 
-                // Curated default playlists if user hasn't made many yet
-                if (playlists.isEmpty()) {
-                    item {
-                        DefaultPlaylistRow(
-                            emoji = "🌧️",
-                            title = "Rainy Day Lo-Fi",
-                            subtitle = "Playlist • By Hearty • 28 songs"
-                        )
-                    }
-                    item {
-                        DefaultPlaylistRow(
-                            emoji = "💌",
-                            title = "Sweetheart Serenade",
-                            subtitle = "Playlist • 15 songs"
-                        )
-                    }
-                    item {
-                        DefaultPlaylistRow(
-                            emoji = "☁️",
-                            title = "Pink Cloud Dreams",
-                            subtitle = "Album • Laufey"
-                        )
-                    }
-                }
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                // Cozy Offline Sanctuary Card
-                item {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    CozySanctuaryCard()
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp + bottomContentPadding)
+                        ) {
+                            item {
+                                LikedSongsCard(
+                                    count = favorites.size,
+                                    onClick = { viewMode = LibraryViewMode.LikedSongs }
+                                )
+                            }
+
+                            item {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "Playlists",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = HeartyText
+                                )
+                            }
+
+                            if (playlists.isEmpty()) {
+                                item {
+                                    Text(
+                                        text = "No playlists yet. Tap + to create one.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = HeartyTextMuted
+                                    )
+                                }
+                            } else {
+                                items(playlists, key = { it.id }) { playlist ->
+                                    SwipeToRevealDeleteRow(
+                                        onDelete = { onDeletePlaylist(playlist.id) }
+                                    ) {
+                                        PlaylistItemRow(
+                                            playlist = playlist,
+                                            onClick = { viewMode = LibraryViewMode.Playlist(playlist.id) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
-    // Create Playlist Dialog
     if (isCreatingPlaylist) {
         CreatePlaylistDialog(
             onDismiss = { isCreatingPlaylist = false },
@@ -375,111 +264,60 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun PinnedLikedSongsCard(
+private fun LikedSongsCard(
     count: Int,
     onClick: () -> Unit
 ) {
-    Card(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.linearGradient(listOf(CozyCardBorder, CozyCardBorder))
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .height(80.dp)
+            .applePressable(pressedScale = 0.97f, onClick = onClick)
+            .clip(MaterialTheme.shapes.medium)
+            .background(HeartySurface)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color(0xFFFFE5EC),
-                            Color(0xFFFFF0F4),
-                            Color(0xFFFCE7F3)
-                        )
-                    )
-                )
-                .padding(12.dp)
+                .size(56.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(HeartyAccent),
+            contentAlignment = Alignment.Center
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Heart icon squircle (refined 44dp with 18dp heart)
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .shadow(elevation = 2.dp, shape = RoundedCornerShape(12.dp), spotColor = Color(0x25F472B6))
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color(0xFFF472B6),
-                                    Color(0xFFFB7185)
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Favorite,
-                        contentDescription = "Liked Songs",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "Liked Songs",
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CozyText
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color(0xFFFFE4E6))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "PIN",
-                                fontSize = 8.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFFF43F5E),
-                                letterSpacing = 0.5.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = "Playlist • $count ${if (count == 1) "song" else "songs"}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = CozyAccent
-                    )
-                }
-
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = CozyAccent.copy(alpha = 0.6f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.Favorite,
+                contentDescription = "Liked Songs",
+                tint = HeartyOnAccent,
+                modifier = Modifier.size(26.dp)
+            )
         }
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Liked Songs",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = HeartyText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "$count ${if (count == 1) "song" else "songs"}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = HeartyTextMuted
+            )
+        }
+
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = HeartyTextMuted,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -488,251 +326,131 @@ private fun PlaylistItemRow(
     playlist: PlaylistEntity,
     onClick: () -> Unit
 ) {
-    Card(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = CozyCard.copy(alpha = 0.65f)),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.linearGradient(listOf(CozyCardBorder.copy(alpha = 0.4f), CozyCardBorder.copy(alpha = 0.4f)))
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .applePressable(pressedScale = 0.98f, onClick = onClick)
+            .clip(MaterialTheme.shapes.medium)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .size(56.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(HeartySurfaceLow),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFFFDE8E9))
-                    .border(1.dp, CozyCardBorder, RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = playlist.coverEmoji.ifEmpty { "💌" },
-                    fontSize = 22.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = playlist.title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CozyText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (playlist.songCount > 0) "Playlist • ${playlist.songCount} songs" else if (playlist.description.isNotEmpty()) playlist.description else "Playlist • By You",
-                    fontSize = 11.5.sp,
-                    color = CozyMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = CozyMuted.copy(alpha = 0.5f),
-                modifier = Modifier.size(18.dp)
+            Text(
+                text = playlist.coverEmoji.ifEmpty { "🎵" },
+                fontSize = 22.sp
             )
         }
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = playlist.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = HeartyText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${playlist.songCount} ${if (playlist.songCount == 1) "song" else "songs"}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = HeartyTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = HeartyTextMuted,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
 @Composable
-private fun DefaultPlaylistRow(
-    emoji: String,
-    title: String,
-    subtitle: String
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = CozyCard.copy(alpha = 0.65f)),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.linearGradient(listOf(CozyCardBorder.copy(alpha = 0.4f), CozyCardBorder.copy(alpha = 0.4f)))
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(50.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFFFDE8E9))
-                    .border(1.dp, CozyCardBorder, RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = emoji, fontSize = 22.sp)
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CozyText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    fontSize = 11.5.sp,
-                    color = CozyMuted,
-                    maxLines = 1
-                )
-            }
-
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = CozyMuted.copy(alpha = 0.5f),
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun LikedSongsListView(
+private fun LikedSongsDetailView(
     favorites: List<Song>,
+    bottomContentPadding: Dp,
+    onBack: () -> Unit,
     onSongClick: (Song) -> Unit
 ) {
-    if (favorites.isEmpty()) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 24.dp),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = CozyCard),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = Brush.linearGradient(listOf(CozyCardBorder, CozyCardBorder))
-            )
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .size(48.dp)
+                    .applePressable(pressedScale = 0.88f, hapticOnClick = true, onClick = onBack)
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .border(1.dp, CozyCardBorder, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Favorite,
-                        contentDescription = null,
-                        tint = CozyAccent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = "No Liked Songs Yet",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CozyText
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = HeartyText
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(HeartyAccent),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Favorite,
+                    contentDescription = null,
+                    tint = HeartyOnAccent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Tap the heart on any song to save it to your personal cozy favorites ♡",
-                    fontSize = 12.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    color = CozyMuted
+                    text = "Liked Songs",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HeartyText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${favorites.size} ${if (favorites.size == 1) "song" else "songs"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HeartyTextMuted
                 )
             }
         }
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 90.dp)
-        ) {
-            items(favorites, key = { it.id }) { song ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onSongClick(song) },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = CozyCard.copy(alpha = 0.75f)),
-                    border = CardDefaults.outlinedCardBorder().copy(
-                        brush = Brush.linearGradient(listOf(CozyCardBorder.copy(alpha = 0.4f), CozyCardBorder.copy(alpha = 0.4f)))
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AsyncImage(
-                            model = song.thumbnailUrl,
-                            contentDescription = song.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = song.title,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CozyText,
-                                maxLines = 1,
-                                modifier = Modifier.basicMarquee()
-                            )
-                            Text(
-                                text = song.artist,
-                                fontSize = 11.sp,
-                                color = CozyMuted,
-                                maxLines = 1
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(CozyAccentSoft)
-                                .clickable { onSongClick(song) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Play",
-                                tint = CozyAccent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (favorites.isEmpty()) {
+            Text(
+                text = "No liked songs yet. Tap the heart on any song to save it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = HeartyTextMuted,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp + bottomContentPadding)
+            ) {
+                items(favorites, key = { it.id }) { song ->
+                    LibrarySongRow(song = song, onClick = { onSongClick(song) })
                 }
             }
         }
@@ -743,162 +461,79 @@ private fun LikedSongsListView(
 private fun PlaylistDetailView(
     playlist: PlaylistEntity,
     songs: List<Song>,
-    onSongClick: (Song) -> Unit
+    bottomContentPadding: Dp,
+    onBack: () -> Unit,
+    onSongClick: (Song) -> Unit,
+    onRemoveSong: (String) -> Unit
 ) {
-    if (songs.isEmpty()) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 24.dp),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = CozyCard),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = Brush.linearGradient(listOf(CozyCardBorder, CozyCardBorder))
-            )
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .size(48.dp)
+                    .applePressable(pressedScale = 0.88f, hapticOnClick = true, onClick = onBack)
+                    .clip(CircleShape),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFFFDE8E9))
-                        .border(1.dp, CozyCardBorder, RoundedCornerShape(16.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = playlist.coverEmoji.ifEmpty { "💌" }, fontSize = 26.sp)
-                }
-                Spacer(modifier = Modifier.height(14.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = HeartyText
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(HeartySurfaceLow),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = playlist.coverEmoji.ifEmpty { "🎵" },
+                    fontSize = 20.sp
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = playlist.title,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CozyText
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = HeartyText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "No songs in this playlist yet ♡\nAdd songs by tapping the \"+\" button in the music player!",
-                    fontSize = 12.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    color = CozyMuted,
-                    lineHeight = 17.sp
+                    text = "${songs.size} ${if (songs.size == 1) "song" else "songs"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HeartyTextMuted
                 )
             }
         }
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 90.dp)
-        ) {
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 6.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = CozyCard.copy(alpha = 0.8f)),
-                    border = CardDefaults.outlinedCardBorder().copy(
-                        brush = Brush.linearGradient(listOf(CozyCardBorder, CozyCardBorder))
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFFFDE8E9)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(text = playlist.coverEmoji.ifEmpty { "💌" }, fontSize = 24.sp)
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = playlist.title,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = CozyText
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "${songs.size} cozy tracks",
-                                fontSize = 12.sp,
-                                color = CozyAccent,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
 
-            items(songs, key = { it.id }) { song ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onSongClick(song) },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = CozyCard.copy(alpha = 0.75f)),
-                    border = CardDefaults.outlinedCardBorder().copy(
-                        brush = Brush.linearGradient(listOf(CozyCardBorder.copy(alpha = 0.4f), CozyCardBorder.copy(alpha = 0.4f)))
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (songs.isEmpty()) {
+            Text(
+                text = "No songs in this playlist yet. Add songs from the player.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = HeartyTextMuted,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp + bottomContentPadding)
+            ) {
+                items(songs, key = { it.id }) { song ->
+                    SwipeToRevealDeleteRow(
+                        onDelete = { onRemoveSong(song.id) }
                     ) {
-                        AsyncImage(
-                            model = song.thumbnailUrl,
-                            contentDescription = song.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = song.title,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CozyText,
-                                maxLines = 1,
-                                modifier = Modifier.basicMarquee()
-                            )
-                            Text(
-                                text = song.artist,
-                                fontSize = 11.sp,
-                                color = CozyMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(CozyAccentSoft),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Play",
-                                tint = CozyAccent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                        LibrarySongRow(song = song, onClick = { onSongClick(song) })
                     }
                 }
             }
@@ -907,52 +542,155 @@ private fun PlaylistDetailView(
 }
 
 @Composable
-private fun CozySanctuaryCard() {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0F2)),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = Brush.linearGradient(listOf(CozyCardBorder.copy(alpha = 0.6f), CozyCardBorder.copy(alpha = 0.6f)))
-        )
+private fun SwipeToRevealDeleteRow(
+    onDelete: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val revealWidthDp = 68.dp
+    val revealWidthPx = with(LocalDensity.current) { revealWidthDp.toPx() }
+    val offsetX = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val reducedMotion = rememberPrefersReducedMotion()
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(RoundedCornerShape(12.dp))
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .align(Alignment.CenterEnd)
+                .width(revealWidthDp)
+                .fillMaxHeight()
+                .background(HeartyError)
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    scope.launch { offsetX.snapTo(0f) }
+                    onDelete()
+                },
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFF3E8FF)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Favorite,
-                    contentDescription = null,
-                    tint = Color(0xFFC084FC),
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "Quiet Offline Corner",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = CozyText
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Downloaded bedtime stories and offline sleep tracks appear here for cozy journeys.",
-                fontSize = 11.sp,
-                color = CozyMuted,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                lineHeight = 15.sp,
-                modifier = Modifier.padding(horizontal = 12.dp)
+            Icon(
+                imageVector = Icons.Rounded.Delete,
+                contentDescription = "Delete",
+                tint = HeartyText
             )
         }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .background(HeartyBg)
+                .pointerInput(revealWidthPx, reducedMotion) {
+                    val velocityTracker = VelocityTracker()
+                    var rawOffsetX = 0f
+                    var crossedThreshold = false
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            scope.launch { offsetX.stop() }
+                            velocityTracker.resetTracking()
+                            rawOffsetX = offsetX.value
+                            crossedThreshold = rawOffsetX <= -revealWidthPx * 0.5f
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            rawOffsetX += dragAmount
+                            velocityTracker.addPosition(change.uptimeMillis, Offset(rawOffsetX, 0f))
+                            val effectiveX = when {
+                                rawOffsetX > 0f -> AppleMotion.rubberband(rawOffsetX, revealWidthPx, constant = 0.35f)
+                                rawOffsetX < -revealWidthPx -> -revealWidthPx + AppleMotion.rubberband(rawOffsetX + revealWidthPx, revealWidthPx, constant = 0.45f)
+                                else -> rawOffsetX
+                            }
+                            val nowCrossed = effectiveX <= -revealWidthPx * 0.5f
+                            if (nowCrossed && !crossedThreshold) {
+                                crossedThreshold = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else if (!nowCrossed && crossedThreshold) {
+                                crossedThreshold = false
+                            }
+                            scope.launch { offsetX.snapTo(effectiveX) }
+                        },
+                        onDragEnd = {
+                            val velocityX = velocityTracker.calculateVelocity().x
+                            val projectedX = offsetX.value + AppleMotion.project(velocityX, decelerationRate = 0.99f)
+                            val target = if (projectedX <= -revealWidthPx * 0.45f) -revealWidthPx else 0f
+                            scope.launch {
+                                offsetX.animateTo(
+                                    targetValue = target,
+                                    animationSpec = if (reducedMotion) AppleMotion.ReducedFadeSpec else AppleMotion.MomentumSpringFloat,
+                                    initialVelocity = if (reducedMotion) 0f else velocityX
+                                )
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                offsetX.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = if (reducedMotion) AppleMotion.ReducedFadeSpec else AppleMotion.SmoothSpringFloat
+                                )
+                            }
+                        }
+                    )
+                }
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun LibrarySongRow(
+    song: Song,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .applePressable(pressedScale = 0.98f, hapticOnClick = true, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AsyncImage(
+            model = song.thumbnailUrl,
+            contentDescription = song.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(HeartySurfaceLow)
+        )
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = HeartyText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${song.artist} · ${song.formattedDuration}",
+                style = MaterialTheme.typography.labelSmall,
+                color = HeartyTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = "Play",
+            tint = HeartyTextMuted,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -962,94 +700,100 @@ private fun CreatePlaylistDialog(
     onConfirm: (title: String, emoji: String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
-    var selectedEmoji by remember { mutableStateOf("💌") }
+    var selectedEmoji by remember { mutableStateOf("🎵") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = HeartySurface,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Text(
-                text = "New Cozy Playlist ♡",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = CozyText
+                text = "New playlist",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = HeartyText
             )
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Pick an emoji cover:",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = CozyMuted
-                )
-                Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     playlistEmojis.forEach { emoji ->
                         val isSelected = emoji == selectedEmoji
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(40.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) CozyAccentSoft else Color(0xFFFFF0F2))
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isSelected) CozyAccent else CozyCardBorder,
-                                    shape = RoundedCornerShape(10.dp)
+                                .background(HeartySurfaceLow)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.border(2.dp, HeartyAccent, RoundedCornerShape(10.dp))
+                                    } else {
+                                        Modifier
+                                    }
                                 )
                                 .clickable { selectedEmoji = emoji },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = emoji, fontSize = 16.sp)
+                            Text(text = emoji, fontSize = 18.sp)
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    placeholder = { Text(text = "Playlist name...", fontSize = 13.sp, color = CozyMuted) },
+                    placeholder = {
+                        Text(
+                            text = "Playlist name",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HeartyTextMuted
+                        )
+                    },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.White,
-                        unfocusedContainerColor = Color.White,
-                        focusedBorderColor = CozyAccent,
-                        unfocusedBorderColor = CozyCardBorder
+                        focusedContainerColor = HeartySurfaceLow,
+                        unfocusedContainerColor = HeartySurfaceLow,
+                        focusedTextColor = HeartyText,
+                        unfocusedTextColor = HeartyText,
+                        cursorColor = HeartyAccent,
+                        focusedBorderColor = HeartyAccent,
+                        unfocusedBorderColor = HeartyOutline
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
-            Button(
+            TextButton(
                 onClick = {
                     if (title.isNotBlank()) {
                         onConfirm(title.trim(), selectedEmoji)
                     }
                 },
-                enabled = title.isNotBlank(),
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = CozyAccent,
-                    contentColor = Color.White
-                )
+                enabled = title.isNotBlank()
             ) {
-                Text(text = "Create", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                Text(
+                    text = "Create",
+                    color = if (title.isNotBlank()) HeartyAccent else HeartyTextMuted,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "Cancel", color = CozyMuted, fontSize = 12.5.sp)
+                Text(
+                    text = "Cancel",
+                    color = HeartyTextMuted
+                )
             }
-        },
-        containerColor = Color.White,
-        shape = RoundedCornerShape(24.dp)
+        }
     )
 }

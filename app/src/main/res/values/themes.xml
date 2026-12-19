@@ -1,8 +1,7 @@
 <resources>
-    <style name="Theme.HeartyMusic" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#FFF8F6</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">#FFF8F6</item>
-        <item name="android:windowLightNavigationBar">true</item>
+    <style name="Theme.HeartyMusic" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#222831</item>
+        <item name="android:statusBarColor">#222831</item>
+        <item name="android:navigationBarColor">#222831</item>
     </style>
 </resources>

@@ -2,10 +2,13 @@ package com.sonny.heartymusic.data.repository
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.abs
 
 data class LyricLine(
     val timeMs: Long,
@@ -17,46 +20,97 @@ class LyricsRepository(
 ) {
     suspend fun getLyrics(title: String, artist: String, durationSeconds: Long = 0L): List<LyricLine> = withContext(Dispatchers.IO) {
         val (cleanTitle, cleanArtist) = sanitizeQuery(title, artist)
+        if (cleanTitle.isBlank()) return@withContext emptyList()
 
-        val urlBuilder = "https://lrclib.net/api/get".toHttpUrlOrNull()?.newBuilder()
-            ?: return@withContext emptyList()
+        val getUrl = "https://lrclib.net/api/get".toHttpUrlOrNull()?.newBuilder()?.apply {
+            addQueryParameter("track_name", cleanTitle)
+            if (cleanArtist.isNotBlank()) addQueryParameter("artist_name", cleanArtist)
+            if (durationSeconds > 0) addQueryParameter("duration", durationSeconds.toString())
+        }?.build()
 
-        urlBuilder.addQueryParameter("track_name", cleanTitle)
-        if (cleanArtist.isNotBlank()) {
-            urlBuilder.addQueryParameter("artist_name", cleanArtist)
-        }
-        if (durationSeconds > 0) {
-            urlBuilder.addQueryParameter("duration", durationSeconds.toString())
-        }
-
-        val request = Request.Builder()
-            .url(urlBuilder.build())
-            .header("User-Agent", "HeartyMusic/1.0 (Android)")
-            .build()
-
-        try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext emptyList()
-                val body = response.body?.string() ?: return@withContext emptyList()
-                val json = JSONObject(body)
-
-                val synced = json.optString("syncedLyrics", "")
-                if (synced.isNotBlank()) {
-                    return@withContext parseSyncedLyrics(synced)
-                }
-
-                val plain = json.optString("plainLyrics", "")
-                if (plain.isNotBlank()) {
-                    return@withContext parsePlainLyrics(plain, durationSeconds)
+        if (getUrl != null) {
+            fetchBody(getUrl)?.let { body ->
+                try {
+                    val lyrics = extractLyrics(JSONObject(body), durationSeconds)
+                    if (lyrics.isNotEmpty()) return@withContext lyrics
+                } catch (_: Exception) {
+                    // Fall through to /api/search
                 }
             }
-        } catch (_: Exception) {
-            // Graceful fallback on network or parse error
+        }
+
+        val searchUrl = "https://lrclib.net/api/search".toHttpUrlOrNull()?.newBuilder()?.apply {
+            addQueryParameter("track_name", cleanTitle)
+            if (cleanArtist.isNotBlank()) addQueryParameter("artist_name", cleanArtist)
+        }?.build() ?: return@withContext emptyList()
+
+        fetchBody(searchUrl)?.let { body ->
+            try {
+                return@withContext pickBestResult(JSONArray(body), durationSeconds)
+            } catch (_: Exception) {
+                // Graceful fallback on parse error
+            }
         }
         emptyList()
     }
 
-    private fun parseSyncedLyrics(synced: String): List<LyricLine> {
+    private fun fetchBody(url: HttpUrl): String? {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "HeartyMusic/1.0 (Android)")
+            .build()
+        return try {
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) response.body?.string() else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun extractLyrics(json: JSONObject, durationSeconds: Long): List<LyricLine> {
+        val synced = json.optNonNullString("syncedLyrics")
+        if (synced.isNotBlank()) {
+            val parsed = parseSyncedLyrics(synced)
+            if (parsed.isNotEmpty()) return parsed
+        }
+
+        val plain = json.optNonNullString("plainLyrics")
+        if (plain.isNotBlank()) {
+            return parsePlainLyrics(plain, durationSeconds)
+        }
+        return emptyList()
+    }
+
+    private fun pickBestResult(results: JSONArray, durationSeconds: Long): List<LyricLine> {
+        val candidates = (0 until results.length()).mapNotNull { results.optJSONObject(it) }
+        val ordered = if (durationSeconds > 0) {
+            candidates.sortedBy { item ->
+                if (item.isNull("duration")) Long.MAX_VALUE
+                else abs(item.optDouble("duration", 0.0).toLong() - durationSeconds)
+            }
+        } else {
+            candidates
+        }
+
+        for (item in ordered) {
+            val synced = item.optNonNullString("syncedLyrics")
+            if (synced.isNotBlank()) {
+                val parsed = parseSyncedLyrics(synced)
+                if (parsed.isNotEmpty()) return parsed
+            }
+        }
+        for (item in ordered) {
+            val lyrics = extractLyrics(item, durationSeconds)
+            if (lyrics.isNotEmpty()) return lyrics
+        }
+        return emptyList()
+    }
+
+    private fun JSONObject.optNonNullString(key: String): String =
+        if (isNull(key)) "" else optString(key, "")
+
+    internal fun parseSyncedLyrics(synced: String): List<LyricLine> {
         val regex = Regex("""\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)""")
         val list = mutableListOf<LyricLine>()
         synced.lineSequence().forEach { line ->
@@ -79,7 +133,7 @@ class LyricsRepository(
         return list
     }
 
-    private fun parsePlainLyrics(plain: String, durationSeconds: Long): List<LyricLine> {
+    internal fun parsePlainLyrics(plain: String, durationSeconds: Long): List<LyricLine> {
         val lines = plain.lines().map { it.trim() }.filter { it.isNotBlank() }
         if (lines.isEmpty()) return emptyList()
 
@@ -89,16 +143,22 @@ class LyricsRepository(
         }
     }
 
-    private fun sanitizeQuery(title: String, artist: String): Pair<String, String> {
-        var cleanTitle = title
-        var cleanArtist = artist
+    internal fun sanitizeQuery(title: String, artist: String): Pair<String, String> {
+        var cleanTitle = title.trim()
+        var cleanArtist = artist.trim()
 
         if (cleanTitle.contains(" - ")) {
             val parts = cleanTitle.split(" - ", limit = 2)
-            if (cleanArtist.isBlank() || cleanArtist.contains("Topic", ignoreCase = true) || cleanArtist.contains("VEVO", ignoreCase = true)) {
-                cleanArtist = parts[0].trim()
+            val prefix = parts[0].trim()
+            val isNoisyArtist = cleanArtist.isBlank() ||
+                cleanArtist.contains("Topic", ignoreCase = true) ||
+                cleanArtist.contains("VEVO", ignoreCase = true)
+            if (isNoisyArtist || prefix.equals(cleanArtist, ignoreCase = true)) {
+                if (isNoisyArtist) {
+                    cleanArtist = prefix
+                }
+                cleanTitle = parts[1].trim()
             }
-            cleanTitle = parts[1].trim()
         }
 
         val cleanupRegex = Regex("""(?i)\(official[^\)]*\)|\[official[^\]]*\]|\(lyrics?\)|\[lyrics?\]|\(audio\)|\(video\)|\(feat[^\)]*\)""")

@@ -89,8 +89,7 @@ class SearchViewModel(
     }
 
     fun playSong(song: Song) {
-        val currentList = (_uiState.value as? SearchUiState.Success)?.songs
-        playerManager.play(song, currentList)
+        playerManager.play(song)
     }
 
     fun togglePlayPause() {

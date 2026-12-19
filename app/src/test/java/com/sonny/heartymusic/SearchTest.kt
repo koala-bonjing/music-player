@@ -4,12 +4,14 @@ import com.sonny.heartymusic.data.network.OkHttpDownloader
 import com.sonny.heartymusic.data.repository.MusicRepository
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import org.junit.Ignore
 import org.junit.Test
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 
 class SearchTest {
     @Test
+    @Ignore("Manual live-network integration test")
     fun testSearch() {
         val okHttpClient = OkHttpClient()
         NewPipe.init(OkHttpDownloader(okHttpClient))

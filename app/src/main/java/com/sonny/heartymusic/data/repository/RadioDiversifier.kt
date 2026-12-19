@@ -45,7 +45,7 @@ object RadioDiversifier {
         val seenTitleKeys = HashSet<String>()
         val artistCounts = HashMap<String, Int>()
 
-        fun canAccept(song: Song, checkAvoid: Boolean): Boolean {
+        fun canAccept(song: Song, checkAvoid: Boolean, effectiveMaxPerArtist: Int = maxPerArtist): Boolean {
             if (song.id in seenIds) return false
 
             val tKey = titleKey(song.title)
@@ -55,7 +55,7 @@ object RadioDiversifier {
             if (checkAvoid && aKey in avoidArtists) return false
 
             val currentCount = artistCounts[aKey] ?: 0
-            val maxAllowed = if (aKey.isNotEmpty() && aKey == seedArtistKey) maxSeedArtist else maxPerArtist
+            val maxAllowed = if (aKey.isNotEmpty() && aKey == seedArtistKey) maxSeedArtist else effectiveMaxPerArtist
             if (currentCount >= maxAllowed) return false
 
             return true
@@ -73,7 +73,7 @@ object RadioDiversifier {
         // Pass 1 (strict): avoid recently played artists and respect caps
         for (song in candidates) {
             if (result.size >= limit) break
-            if (canAccept(song, checkAvoid = true)) {
+            if (canAccept(song, checkAvoid = true, effectiveMaxPerArtist = maxPerArtist)) {
                 accept(song)
             }
         }
@@ -82,7 +82,18 @@ object RadioDiversifier {
         if (result.size < 5 && result.size < limit) {
             for (song in candidates) {
                 if (result.size >= limit) break
-                if (canAccept(song, checkAvoid = false)) {
+                if (canAccept(song, checkAvoid = false, effectiveMaxPerArtist = maxPerArtist)) {
+                    accept(song)
+                }
+            }
+        }
+
+        // Pass 3 (relaxed artist cap): if fewer than 8 songs found, allow maxPerArtist = 2 (seed still capped)
+        if (result.size < 8 && result.size < limit) {
+            val relaxedCap = maxOf(maxPerArtist, 2)
+            for (song in candidates) {
+                if (result.size >= limit) break
+                if (canAccept(song, checkAvoid = true, effectiveMaxPerArtist = relaxedCap)) {
                     accept(song)
                 }
             }

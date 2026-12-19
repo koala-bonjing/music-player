@@ -46,7 +46,7 @@ class LibraryRepository(
         dao.recordHistory(song.toHistoryEntity())
     }
 
-    suspend fun createPlaylist(title: String, description: String = "", coverEmoji: String = "💌") {
+    suspend fun createPlaylist(title: String, description: String = "", coverEmoji: String = "🎵") {
         val id = UUID.randomUUID().toString()
         dao.insertPlaylist(
             PlaylistEntity(
@@ -77,7 +77,7 @@ class LibraryRepository(
         dao.updatePlaylistSongCount(playlistId)
     }
 
-    suspend fun createPlaylistAndAddSong(title: String, coverEmoji: String = "💌", song: Song): String {
+    suspend fun createPlaylistAndAddSong(title: String, coverEmoji: String = "🎵", song: Song): String {
         val id = UUID.randomUUID().toString()
         dao.insertPlaylist(
             PlaylistEntity(
